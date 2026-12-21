@@ -31,13 +31,20 @@ class VirtualJoystick extends Control:
         elif event is InputEventMouseMotion and mouse_active:
             _update_stick(event.position)
 
-    func _update_stick(screen_position: Vector2) -> void:
+    func _update_stick(local_position: Vector2) -> void:
+        # Control GUI input positions are already local to this joystick.
+        # Subtracting global_position here made the stick pin to an edge on phones.
         var center: Vector2 = size * 0.5
-        var offset: Vector2 = screen_position - global_position - center
-        if offset.length() > JOYSTICK_RADIUS:
-            offset = offset.normalized() * JOYSTICK_RADIUS
+        var offset: Vector2 = local_position - center
+        var distance: float = offset.length()
+        if distance > JOYSTICK_RADIUS:
+            offset = offset / distance * JOYSTICK_RADIUS
         knob_position = offset
-        value = Vector2(offset.x / JOYSTICK_RADIUS, offset.y / JOYSTICK_RADIUS)
+        var strength: float = offset.length() / JOYSTICK_RADIUS
+        if strength < 0.08:
+            value = Vector2.ZERO
+        else:
+            value = offset.normalized() * ((strength - 0.08) / 0.92)
         queue_redraw()
 
     func _reset_stick() -> void:
@@ -139,7 +146,7 @@ func _process(delta: float) -> void:
             _save_game(false)
     _find_nearest_job()
     if status_label:
-        status_label.text = "CAROLINA COWBOYS   |   $%d   |   BANK $%d   |   %02d:%02d   |   HP %d   FOOD %d   WATER %d   |   WANTED %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), int(player_health), int(hunger), int(thirst), "★".repeat(wanted_level)]
+        status_label.text = "CASH $%d  •  BANK $%d  •  %02d:%02d\nHP %d  •  FOOD %d  •  WATER %d  •  WANTED %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), int(player_health), int(hunger), int(thirst), "★".repeat(wanted_level)]
     if prompt_label:
         prompt_label.text = "JOB: %s  •  tap WORK" % str(job_sites[nearby_job]["name"]) if nearby_job >= 0 else "Explore the city • find a marked workplace"
 
@@ -457,9 +464,14 @@ func _build_hud() -> void:
     layer.add_child(root)
 
     status_label = Label.new()
-    status_label.position = Vector2(18, 14)
-    status_label.add_theme_font_size_override("font_size", 18)
-    status_label.add_theme_color_override("font_color", Color.WHITE)
+    status_label.position = Vector2(16, 12)
+    status_label.size = Vector2(520, 48)
+    status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    status_label.add_theme_font_size_override("font_size", 14)
+    status_label.add_theme_color_override("font_color", Color(0.96, 0.97, 1.0))
+    status_label.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.05, 0.9))
+    status_label.add_theme_constant_override("shadow_offset_x", 1)
+    status_label.add_theme_constant_override("shadow_offset_y", 1)
     root.add_child(status_label)
 
     move_joystick = VirtualJoystick.new()
