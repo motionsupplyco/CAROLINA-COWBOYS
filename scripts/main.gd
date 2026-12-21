@@ -21,6 +21,11 @@ var look_finger := -1
 var previous_look := Vector2.ZERO
 var fire_wait := 0.0
 var status_label: Label
+var npcs: Array[Dictionary] = []
+var job_sites: Array[Dictionary] = []
+var job_cooldown := 0.0
+var nearby_job := -1
+var prompt_label: Label
 
 func _ready() -> void:
     _setup_input()
@@ -34,8 +39,13 @@ func _process(delta: float) -> void:
     fire_wait = maxf(0.0, fire_wait - delta)
     if camera_pivot:
         camera_pivot.rotation.y = camera_pivot.rotation.y
+    job_cooldown = maxf(0.0, job_cooldown - delta)
+    _update_pedestrians(delta)
+    _find_nearest_job()
     if status_label:
         status_label.text = "CAROLINA COWBOYS   |   $%d   |   %s" % [cash, "DRIVING" if in_car else "ON FOOT"]
+    if prompt_label:
+        prompt_label.text = "JOB: %s  •  tap WORK" % str(job_sites[nearby_job]["name"]) if nearby_job >= 0 else "Explore the city • find a marked workplace"
 
 func _physics_process(delta: float) -> void:
     if in_car:
@@ -101,6 +111,8 @@ func _build_world() -> void:
 
     _build_storefronts()
     _build_crosswalks()
+    _build_job_sites()
+    _spawn_pedestrians()
     _make_box(self, Vector3(-48, 0.03, 48), Vector3(24, 0.12, 24), Color(0.17, 0.42, 0.19), false, "Park")
     for index in range(12):
         var tree_x := -58.0 + float(index % 4) * 6.0
@@ -226,7 +238,20 @@ func _build_hud() -> void:
     _add_action_button(root, "RUN", Vector2(-96, -178), Callable(self, "_toggle_run"))
     _add_action_button(root, "FIRE", Vector2(-96, -246), Callable(self, "_fire"))
     _add_action_button(root, "CAR", Vector2(-96, -42), Callable(self, "_toggle_car"))
-    _add_action_button(root, "+$50", Vector2(-96, -314), Callable(self, "_earn_cash"))
+    _add_action_button(root, "WORK", Vector2(-96, -314), Callable(self, "_do_job"))
+    prompt_label = Label.new()
+    prompt_label.anchor_left = 0.5
+    prompt_label.anchor_right = 0.5
+    prompt_label.anchor_top = 1.0
+    prompt_label.anchor_bottom = 1.0
+    prompt_label.offset_left = -190
+    prompt_label.offset_right = 190
+    prompt_label.offset_top = -54
+    prompt_label.offset_bottom = -22
+    prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    prompt_label.add_theme_font_size_override("font_size", 15)
+    prompt_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.65))
+    root.add_child(prompt_label)
 
 func _add_hold_button(parent: Control, caption: String, offset: Vector2, action: String) -> void:
     var button := Button.new()
@@ -319,9 +344,18 @@ func _fire() -> void:
         _make_box(self, hit.position, Vector3(0.18, 0.18, 0.18), Color(1.0, 0.65, 0.12), false, "ImpactMarker")
     _status("Shot fired — combat is a prototype placeholder")
 
-func _earn_cash() -> void:
-    cash += 50
-    _status("Job payout +$50")
+func _do_job() -> void:
+    if nearby_job < 0:
+        _status("Get closer to a marked workplace first")
+        return
+    if job_cooldown > 0.0:
+        _status("Shift in progress — %.0f sec" % job_cooldown)
+        return
+    var site: Dictionary = job_sites[nearby_job]
+    var payout: int = int(site["pay"])
+    cash += payout
+    job_cooldown = 25.0
+    _status("%s shift complete  +$%d" % [site["name"], payout])
 
 func _status(message: String) -> void:
     if status_label:
@@ -372,6 +406,95 @@ func _make_lamp(position: Vector3) -> void:
     _make_box(self, position + Vector3(0, 3.2, 0), Vector3(0.18, 6.4, 0.18), Color(0.12, 0.13, 0.14), false, "LampPost")
     _make_box(self, position + Vector3(0, 6.35, -0.6), Vector3(1.3, 0.18, 0.3), Color(0.95, 0.82, 0.53), false, "LampHead")
 
+
+
+func _build_job_sites() -> void:
+    var sites := [
+        {"name": "Corner Store Clerk", "pos": Vector3(17, 0, 11.5), "pay": 85, "color": Color(0.96, 0.72, 0.18)},
+        {"name": "Barber Assistant", "pos": Vector3(-17, 0, 11.5), "pay": 110, "color": Color(0.20, 0.68, 0.95)},
+        {"name": "Grill Cook", "pos": Vector3(17, 0, -22.5), "pay": 125, "color": Color(0.95, 0.38, 0.16)},
+        {"name": "Record Shop", "pos": Vector3(-17, 0, -22.5), "pay": 100, "color": Color(0.72, 0.45, 0.95)}
+    ]
+    for site in sites:
+        var marker := MeshInstance3D.new()
+        var ring := CylinderMesh.new()
+        ring.top_radius = 0.85
+        ring.bottom_radius = 0.85
+        ring.height = 0.08
+        marker.mesh = ring
+        marker.position = site["pos"] + Vector3(0, 0.12, 0)
+        var mat := StandardMaterial3D.new()
+        mat.albedo_color = site["color"]
+        mat.emission_enabled = true
+        mat.emission = site["color"]
+        marker.material_override = mat
+        add_child(marker)
+        var sign := Label3D.new()
+        sign.text = "WORK  $%d" % int(site["pay"])
+        sign.position = site["pos"] + Vector3(0, 2.3, 0)
+        sign.font_size = 36
+        sign.pixel_size = 0.014
+        sign.modulate = site["color"]
+        add_child(sign)
+        job_sites.append(site)
+
+func _find_nearest_job() -> void:
+    nearby_job = -1
+    if in_car:
+        return
+    var best := 4.8
+    for i in range(job_sites.size()):
+        var distance := player.global_position.distance_to(job_sites[i]["pos"])
+        if distance < best:
+            best = distance
+            nearby_job = i
+
+func _spawn_pedestrians() -> void:
+    var outfits := [Color(0.15, 0.24, 0.42), Color(0.45, 0.16, 0.12), Color(0.18, 0.34, 0.22), Color(0.34, 0.25, 0.40), Color(0.62, 0.42, 0.18)]
+    var starts := [Vector3(4, 0, 13), Vector3(-5, 0, -13), Vector3(13, 0, 5), Vector3(-13, 0, -5), Vector3(5, 0, 25), Vector3(-25, 0, 5)]
+    for i in range(starts.size()):
+        var npc := Node3D.new()
+        npc.name = "Pedestrian_%02d" % i
+        npc.position = starts[i]
+        add_child(npc)
+        var body := MeshInstance3D.new()
+        var body_mesh := CapsuleMesh.new()
+        body_mesh.radius = 0.34
+        body_mesh.height = 1.55
+        body.mesh = body_mesh
+        body.position.y = 1.02
+        var body_mat := StandardMaterial3D.new()
+        body_mat.albedo_color = outfits[i % outfits.size()]
+        body_mat.roughness = 0.88
+        body.material_override = body_mat
+        npc.add_child(body)
+        var head := MeshInstance3D.new()
+        var head_mesh := SphereMesh.new()
+        head_mesh.radius = 0.25
+        head_mesh.height = 0.5
+        head.mesh = head_mesh
+        head.position.y = 1.98
+        var skin := StandardMaterial3D.new()
+        var skin_colors := [Color(0.32, 0.19, 0.13), Color(0.48, 0.30, 0.21), Color(0.67, 0.46, 0.32), Color(0.82, 0.65, 0.49)]
+        skin.albedo_color = skin_colors[i % skin_colors.size()]
+        head.material_override = skin
+        npc.add_child(head)
+        var target := starts[(i + 2) % starts.size()]
+        npcs.append({"node": npc, "target": target, "speed": 1.0 + float(i % 3) * 0.25})
+
+func _update_pedestrians(delta: float) -> void:
+    for data in npcs:
+        var npc: Node3D = data["node"]
+        var target: Vector3 = data["target"]
+        var direction := target - npc.position
+        direction.y = 0
+        if direction.length() < 1.0:
+            var next_index := randi_range(0, npcs.size() + 3)
+            data["target"] = Vector3(randf_range(-24, 24), 0, randf_range(-24, 24))
+        else:
+            var step := direction.normalized()
+            npc.position += step * float(data["speed"]) * delta
+            npc.rotation.y = atan2(-step.x, -step.z)
 
 func _build_storefronts() -> void:
     var shops := [
