@@ -695,6 +695,7 @@ func _build_start_menu() -> void:
     footer.add_theme_font_size_override("font_size", 11)
     footer.add_theme_color_override("font_color", Color(0.55, 0.61, 0.69))
     stack.add_child(footer)
+    _update_loading_progress()
 
 
 func _choose_character(character_key: String) -> void:
