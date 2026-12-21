@@ -8,6 +8,8 @@ const WALK_SPEED := 7.0
 const RUN_SPEED := 11.0
 
 var move_joystick: CarolinaVirtualJoystick
+var movement_touch_id: int = -1
+var movement_touch_origin: Vector2 = Vector2.ZERO
 var touch_camera_controller: CarolinaTouchCamera
 var player: CharacterBody3D
 var camera_pivot: Node3D
@@ -141,6 +143,53 @@ func _physics_process(delta: float) -> void:
         _drive(delta)
     else:
         _move_player(delta)
+
+func _input(event: InputEvent) -> void:
+    if not game_started or not is_instance_valid(move_joystick) or in_car and movement_touch_id == -1:
+        if not game_started or not is_instance_valid(move_joystick):
+            return
+    var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+    if event is InputEventScreenTouch:
+        if event.pressed and movement_touch_id == -1 and event.position.x < viewport_size.x * 0.48:
+            movement_touch_id = event.index
+            movement_touch_origin = event.position
+            _place_mobile_joystick(event.position)
+            move_joystick.set_external_value(Vector2.ZERO)
+        elif not event.pressed and event.index == movement_touch_id:
+            movement_touch_id = -1
+            move_joystick.set_external_value(Vector2.ZERO)
+            _restore_mobile_joystick()
+    elif event is InputEventScreenDrag and event.index == movement_touch_id:
+        var movement: Vector2 = (event.position - movement_touch_origin) / 72.0
+        if movement.length() > 1.0:
+            movement = movement.normalized()
+        move_joystick.set_external_value(movement)
+
+func _place_mobile_joystick(touch_position: Vector2) -> void:
+    var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+    var half_size: Vector2 = move_joystick.size * 0.5
+    var center := Vector2(
+        clampf(touch_position.x, half_size.x, viewport_size.x * 0.48 - half_size.x * 0.1),
+        clampf(touch_position.y, half_size.y, viewport_size.y - half_size.y)
+    )
+    move_joystick.anchor_left = 0.0
+    move_joystick.anchor_right = 0.0
+    move_joystick.anchor_top = 0.0
+    move_joystick.anchor_bottom = 0.0
+    move_joystick.offset_left = center.x - half_size.x
+    move_joystick.offset_right = center.x + half_size.x
+    move_joystick.offset_top = center.y - half_size.y
+    move_joystick.offset_bottom = center.y + half_size.y
+
+func _restore_mobile_joystick() -> void:
+    move_joystick.anchor_left = 0.0
+    move_joystick.anchor_right = 0.0
+    move_joystick.anchor_top = 1.0
+    move_joystick.anchor_bottom = 1.0
+    move_joystick.offset_left = 24.0
+    move_joystick.offset_top = -184.0
+    move_joystick.offset_right = 184.0
+    move_joystick.offset_bottom = -24.0
 
 func _setup_touch_camera() -> void:
     touch_camera_controller = CarolinaTouchCamera.new()
