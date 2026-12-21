@@ -1321,7 +1321,7 @@ func _spawn_pedestrians() -> void:
 func _update_pedestrians(delta: float) -> void:
     for i in range(npcs.size()):
         var data: Dictionary = npcs[i]
-        var npc: Node3D = data["node"]
+        var npc: CharacterBody3D = data["node"] as CharacterBody3D
         if not is_instance_valid(npc):
             continue
         var target: Vector3 = data["target"]
