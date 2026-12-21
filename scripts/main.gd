@@ -110,7 +110,7 @@ func _build_world() -> void:
             var width := rng.randf_range(11.0, 18.0)
             var depth := rng.randf_range(11.0, 18.0)
             var position := Vector3(x + rng.randf_range(-3.0, 3.0), height * 0.5, z + rng.randf_range(-3.0, 3.0))
-            var building_path := "res://assets/models/house.glb" if height < 18.0 else "res://assets/models/apartment_tower.glb"
+            var building_path := "res://assets/models/house.glb" if height < 18.0 else ("res://assets/models/office_tower.glb" if height > 28.0 else "res://assets/models/apartment_tower.glb")
             var building_scale := rng.randf_range(5.0, 6.2)
             var imported_building := _spawn_asset(self, building_path, Vector3(position.x, 0.0, position.z), Vector3.ONE * building_scale, rng.randf_range(-0.12, 0.12))
             if imported_building == null:
@@ -118,6 +118,10 @@ func _build_world() -> void:
                 for floor_index in range(1, int(height / 3.2)):
                     _make_box(self, position + Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.24, 0.48, 0.58), false, "Windows")
 
+    _spawn_asset(self, "res://assets/models/gas_station.glb", Vector3(48, 0, -48), Vector3(5.0, 5.0, 5.0))
+    _spawn_asset(self, "res://assets/models/taxi.glb", Vector3(-8, 0, -5), Vector3(1.8, 1.8, 1.8), PI)
+    _spawn_asset(self, "res://assets/models/fire_hydrant.glb", Vector3(12.5, 0, 11.5), Vector3(1.8, 1.8, 1.8))
+    _spawn_asset(self, "res://assets/models/stop_sign.glb", Vector3(-11.5, 0, 11.5), Vector3(2.0, 2.0, 2.0))
     _build_storefronts()
     _build_crosswalks()
     _build_job_sites()
@@ -580,7 +584,8 @@ func _build_storefronts() -> void:
     for shop in shops:
         var p: Vector3 = shop["p"]
         var accent: Color = shop["color"]
-        var imported_shop := _spawn_asset(self, "res://assets/models/corner_shop.glb", p, Vector3(4.5, 4.5, 4.5))
+        var shop_asset_path := "res://assets/models/market.glb" if str(shop["name"]) == "CORNER STORE" else "res://assets/models/corner_shop.glb"
+        var imported_shop := _spawn_asset(self, shop_asset_path, p, Vector3(4.5, 4.5, 4.5))
         if imported_shop == null:
             _make_box(self, p + Vector3(0, 2.2, 0), Vector3(11.0, 4.4, 8.0), Color(0.30, 0.31, 0.32), true, "StoreBuilding")
             _make_box(self, p + Vector3(0, 1.55, -4.06), Vector3(8.2, 2.1, 0.10), Color(0.10, 0.19, 0.23), false, "StoreGlass")
