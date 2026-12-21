@@ -13,6 +13,7 @@ var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera: Camera3D
 var car: Node3D
+var car_collision_body: StaticBody3D
 var car_position := Vector3(7.0, 0.0, -5.0)
 var car_yaw := 0.0
 var car_speed := 0.0
@@ -134,6 +135,8 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
     if not game_started:
         return
+    if is_instance_valid(player):
+        player.visible = not in_car
     if in_car:
         _drive(delta)
     else:
@@ -235,14 +238,19 @@ func _build_world() -> void:
     ]
     var rng := RandomNumberGenerator.new()
     rng.seed = 82731
-    for x in range(-120, 121, 30):
-        for z in range(-120, 121, 30):
-            if abs(x) < 20 or abs(z) < 20:
+    # Buildings belong in the middle of blocks between the 30 m street grid.
+    # Avoid the central avenue and reserve the park, gas station and bank blocks.
+    var lot_coordinates: Array[float] = [-105.0, -75.0, -45.0, 45.0, 75.0, 105.0]
+    for x in lot_coordinates:
+        for z in lot_coordinates:
+            var lot_center := Vector3(x, 0.0, z)
+            if lot_center == Vector3(-45.0, 0.0, 45.0) or lot_center == Vector3(45.0, 0.0, -45.0) or lot_center == Vector3(45.0, 0.0, 45.0):
                 continue
             var height := rng.randf_range(9.0, 38.0)
-            var width := rng.randf_range(11.0, 18.0)
-            var depth := rng.randf_range(11.0, 18.0)
-            var lot_position: Vector3 = Vector3(x + rng.randf_range(-3.0, 3.0), 0.0, z + rng.randf_range(-3.0, 3.0))
+            # Keep footprints inside the 20 m usable block width after road setbacks.
+            var width := rng.randf_range(11.0, 14.0)
+            var depth := rng.randf_range(11.0, 14.0)
+            var lot_position: Vector3 = lot_center + Vector3(rng.randf_range(-2.0, 2.0), 0.0, rng.randf_range(-2.0, 2.0))
             var yaw: float = rng.randf_range(-0.12, 0.12)
             var building_root := Node3D.new()
             building_root.name = "CityBuilding_%d_%d" % [x, z]
@@ -434,6 +442,17 @@ func _build_car() -> void:
                 _make_wheel(car, Vector3(side * 1.08, 0.30, front_back * 1.28))
             _make_box(car, Vector3(side * 0.72, 0.48, -2.06), Vector3(0.38, 0.20, 0.08), Color(0.96, 0.88, 0.65), false, "Headlight")
             _make_box(car, Vector3(side * 0.72, 0.50, 2.06), Vector3(0.38, 0.22, 0.08), Color(0.72, 0.035, 0.025), false, "TailLight")
+
+    # A dedicated collision body makes the car queryable even when its GLB has no physics shapes.
+    car_collision_body = StaticBody3D.new()
+    car_collision_body.name = "VehicleCollision"
+    var vehicle_shape := CollisionShape3D.new()
+    var vehicle_box := BoxShape3D.new()
+    vehicle_box.size = Vector3(2.25, 1.35, 4.35)
+    vehicle_shape.shape = vehicle_box
+    vehicle_shape.position = Vector3(0.0, 0.78, 0.0)
+    car_collision_body.add_child(vehicle_shape)
+    car.add_child(car_collision_body)
 
 func _spawn_asset(parent: Node3D, asset_path: String, asset_position: Vector3, asset_scale: Vector3, yaw: float = 0.0) -> Node3D:
     if not ResourceLoader.exists(asset_path):
@@ -783,6 +802,15 @@ func _start_new_game() -> void:
     saved_car_position = Vector3(7.0, 0.0, -5.0)
     car_position = saved_car_position
     car_yaw = 0.0
+    car_speed = 0.0
+    in_car = false
+    if is_instance_valid(car):
+        car.position = car_position
+        car.rotation.y = car_yaw
+    if is_instance_valid(player):
+        player.visible = true
+    if is_instance_valid(camera_pivot):
+        camera_pivot.position = Vector3(0.0, 1.32, 0.0)
     job_cooldown = 0.0
     game_time_hours = 8.0
     wanted_level = 0
@@ -874,6 +902,18 @@ func _move_player(delta: float) -> void:
             player_left_arm.position.z = 0.0
             player_right_arm.position.z = 0.0
 
+func _car_blocked(candidate_position: Vector3, candidate_yaw: float) -> bool:
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(2.25, 1.35, 4.35)
+    var query := PhysicsShapeQueryParameters3D.new()
+    query.shape = shape
+    query.transform = Transform3D(Basis(Vector3.UP, candidate_yaw), candidate_position + Vector3(0.0, 0.78, 0.0))
+    query.collision_mask = 1
+    query.collide_with_areas = false
+    query.collide_with_bodies = true
+    query.exclude = [player.get_rid(), car_collision_body.get_rid()]
+    return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
 func _drive(delta: float) -> void:
     var drive_input: Vector2 = move_joystick.value if move_joystick != null and move_joystick.value.length() > 0.05 else Vector2(
         float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left")),
@@ -881,14 +921,19 @@ func _drive(delta: float) -> void:
     )
     var throttle: float = -drive_input.y
     var steering: float = drive_input.x
-    car_speed = move_toward(car_speed, throttle * 22.0, 18.0 * delta)
-    car_yaw -= steering * delta * clampf(absf(car_speed) / 8.0, 0.0, 1.0)
-    car.rotation.y = car_yaw
-    var forward := -car.global_transform.basis.z
-    car_position += forward * car_speed * delta
-    car.position = car_position
-    player.global_position = car_position + Vector3(0, 1.0, 0)
-    camera_pivot.global_position = player.global_position + Vector3(0, 0.55, 0)
+    var next_speed := move_toward(car_speed, throttle * 22.0, 18.0 * delta)
+    var next_yaw := car_yaw - steering * delta * clampf(absf(next_speed) / 8.0, 0.0, 1.0)
+    var next_position := car_position - Vector3(sin(next_yaw), 0.0, cos(next_yaw)) * next_speed * delta
+    if _car_blocked(next_position, next_yaw):
+        car_speed = 0.0
+    else:
+        car_speed = next_speed
+        car_yaw = next_yaw
+        car_position = next_position
+        car.position = car_position
+        car.rotation.y = car_yaw
+    player.global_position = car_position + Vector3(0.0, 1.0, 0.0)
+    camera_pivot.position = Vector3(0.0, 0.55, 0.0)
 
 func _jump() -> void:
     if not in_car and player.is_on_floor():
@@ -902,11 +947,16 @@ func _toggle_car() -> void:
     if not in_car and player.global_position.distance_to(car_position) < 7.0:
         in_car = true
         car_speed = 0.0
+        player.visible = false
+        player.global_position = car_position + Vector3(0.0, 1.0, 0.0)
+        camera_pivot.position = Vector3(0.0, 0.55, 0.0)
         _status("Driving — steer and accelerate with the joystick")
     elif in_car:
         in_car = false
         player.global_position = car_position + car.global_transform.basis.x * 2.5 + Vector3(0, 0.2, 0)
         player.velocity = Vector3.ZERO
+        player.visible = true
+        camera_pivot.position = Vector3(0.0, 1.32, 0.0)
         _status("Exited vehicle")
     else:
         _status("Walk closer to the red car")
@@ -918,6 +968,7 @@ func _fire() -> void:
     var ray_start := camera.global_position
     var ray_end := ray_start + (-camera.global_transform.basis.z * 70.0)
     var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
+    query.exclude = [player.get_rid()]
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     var shot_direction: Vector3 = -camera.global_transform.basis.z
     var closest_npc := -1
@@ -926,12 +977,13 @@ func _fire() -> void:
         var npc_node: Node3D = npcs[i]["node"]
         if not is_instance_valid(npc_node):
             continue
-        var to_npc := npc_node.global_position + Vector3(0, 1.0, 0) - ray_start
-        var along_ray := to_npc.dot(shot_direction)
+        var chest_position := npc_node.global_position + Vector3(0.0, 1.1, 0.0)
+        var to_chest := chest_position - ray_start
+        var along_ray := to_chest.dot(shot_direction)
         if along_ray < 0.0 or along_ray > 70.0:
             continue
         var nearest_point := ray_start + shot_direction * along_ray
-        var miss_distance := npc_node.global_position.distance_to(nearest_point)
+        var miss_distance := chest_position.distance_to(nearest_point)
         if miss_distance < 0.9 and along_ray < closest_distance:
             closest_npc = i
             closest_distance = along_ray
@@ -1657,7 +1709,7 @@ func _notification(what: int) -> void:
 
 
 func _build_bank() -> void:
-    var bank_position := Vector3(0, 0, 34)
+    var bank_position := Vector3(45.0, 0.0, 45.0)
     _make_box(self, bank_position + Vector3(0, 3.0, 0), Vector3(16, 6, 11), Color(0.24, 0.28, 0.34), true, "CarolinaBank")
     _make_box(self, bank_position + Vector3(0, 5.2, -5.62), Vector3(16.2, 1.0, 0.22), Color(0.78, 0.68, 0.42), false, "BankSign")
     var sign := Label3D.new()
@@ -1679,7 +1731,7 @@ func _build_bank() -> void:
     add_child(atm_label)
 
 func _use_bank() -> void:
-    if in_car or player.global_position.distance_to(Vector3(0, 0, 34)) > 12.0:
+    if in_car or player.global_position.distance_to(Vector3(45.0, 0.0, 45.0)) > 12.0:
         _status("Go to Carolina Community Bank to use the ATM")
         return
     if cash > 0:
