@@ -1398,7 +1398,7 @@ func _fit_character_model(model: Node3D, target_height: float) -> void:
         if mesh_node.mesh == null:
             continue
         var relative_transform: Transform3D = inverse_root * mesh_node.global_transform
-        var mesh_bounds: AABB = mesh_node.get_aabb().transformed(relative_transform)
+        var mesh_bounds: AABB = _transform_character_bounds(mesh_node.get_aabb(), relative_transform)
         if not has_bounds:
             combined_bounds = mesh_bounds
             has_bounds = true
@@ -1415,6 +1415,21 @@ func _fit_character_model(model: Node3D, target_height: float) -> void:
         -combined_bounds.position.y * uniform_scale,
         -bounds_center.z * uniform_scale
     )
+
+
+func _transform_character_bounds(source_bounds: AABB, transform: Transform3D) -> AABB:
+    var first_corner := transform * source_bounds.position
+    var transformed_bounds := AABB(first_corner, Vector3.ZERO)
+    for x in range(2):
+        for y in range(2):
+            for z in range(2):
+                var corner := source_bounds.position + Vector3(
+                    source_bounds.size.x * float(x),
+                    source_bounds.size.y * float(y),
+                    source_bounds.size.z * float(z)
+                )
+                transformed_bounds = transformed_bounds.expand_to(transform * corner)
+    return transformed_bounds
 
 
 func _collect_character_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
