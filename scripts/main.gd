@@ -49,6 +49,8 @@ var arrest_immunity := 0.0
 var player_health := 100.0
 var hunger := 100.0
 var thirst := 100.0
+var business_owned := false
+var business_income_timer := 0.0
 var needs_tick := 0.0
 var asphalt_material: StandardMaterial3D
 var sidewalk_material: StandardMaterial3D
@@ -74,6 +76,14 @@ func _process(delta: float) -> void:
     _update_pedestrians(delta)
     _update_police(delta)
     _update_needs(delta)
+    if business_owned:
+        business_income_timer += delta
+        if business_income_timer >= 60.0:
+            var payout := int(business_income_timer / 60.0) * 75
+            business_income_timer = fposmod(business_income_timer, 60.0)
+            cash += payout
+            _status("Corner Store business profit +$%d" % payout)
+            _save_game(false)
     _find_nearest_job()
     if status_label:
         status_label.text = "CAROLINA COWBOYS   |   $%d   |   BANK $%d   |   %02d:%02d   |   HP %d   FOOD %d   WATER %d   |   WANTED %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), int(player_health), int(hunger), int(thirst), "★".repeat(wanted_level)]
@@ -409,6 +419,7 @@ func _build_hud() -> void:
     _add_action_button(root, "SAVE", Vector2(-96, -382), Callable(self, "_save_game"))
     _add_action_button(root, "BANK", Vector2(-96, -450), Callable(self, "_use_bank"))
     _add_action_button(root, "SHOP", Vector2(-96, -518), Callable(self, "_use_shop"))
+    _add_action_button(root, "BIZ", Vector2(-96, -586), Callable(self, "_buy_business"))
     prompt_label = Label.new()
     prompt_label.anchor_left = 0.5
     prompt_label.anchor_right = 0.5
@@ -564,6 +575,22 @@ func _update_needs(delta: float) -> void:
         player.global_position = Vector3(0, 1.0, 28)
         player.velocity = Vector3.ZERO
         _status("You passed out — hospital fee $100")
+
+func _buy_business() -> void:
+    if in_car or player.global_position.distance_to(Vector3(17, 0, 17)) > 12.0:
+        _status("Go to the Corner Store to buy the business")
+        return
+    if business_owned:
+        _status("You own the Corner Store — it earns $75 every minute")
+        return
+    if cash < 2000:
+        _status("You need $2,000 cash to buy the Corner Store")
+        return
+    cash -= 2000
+    business_owned = true
+    business_income_timer = 0.0
+    _save_game(false)
+    _status("BUSINESS PURCHASED — Corner Store now earns $75/min")
 
 func _use_shop() -> void:
     if in_car or player.global_position.distance_to(Vector3(17, 0, 17)) > 12.0:
@@ -872,6 +899,8 @@ func _load_game() -> void:
     player_health = clampf(float(config.get_value("player", "health", 100.0)), 0.0, 100.0)
     hunger = clampf(float(config.get_value("player", "hunger", 100.0)), 0.0, 100.0)
     thirst = clampf(float(config.get_value("player", "thirst", 100.0)), 0.0, 100.0)
+    business_owned = bool(config.get_value("business", "corner_store_owned", false))
+    business_income_timer = maxf(0.0, float(config.get_value("business", "income_timer", 0.0)))
 
 func _save_game(show_feedback: bool = true) -> void:
     var config := ConfigFile.new()
@@ -883,6 +912,8 @@ func _save_game(show_feedback: bool = true) -> void:
     config.set_value("player", "health", player_health)
     config.set_value("player", "hunger", hunger)
     config.set_value("player", "thirst", thirst)
+    config.set_value("business", "corner_store_owned", business_owned)
+    config.set_value("business", "income_timer", business_income_timer)
     var save_position := saved_player_position
     if is_instance_valid(player):
         save_position = player.global_position
