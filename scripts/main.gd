@@ -41,6 +41,11 @@ var world_environment: Environment
 var game_time_hours := 8.0
 var day_length_seconds := 1200.0
 var streetlight_lights: Array[OmniLight3D] = []
+var wanted_level := 0
+var wanted_timer := 0.0
+var police_officer: Node3D
+var police_speed := 4.2
+var arrest_immunity := 0.0
 var asphalt_material: StandardMaterial3D
 var sidewalk_material: StandardMaterial3D
 var ground_material: StandardMaterial3D
@@ -63,6 +68,7 @@ func _process(delta: float) -> void:
         _save_game(false)
     job_cooldown = maxf(0.0, job_cooldown - delta)
     _update_pedestrians(delta)
+    _update_police(delta)
     _find_nearest_job()
     if status_label:
         status_label.text = "CAROLINA COWBOYS   |   $%d   |   BANK $%d   |   %02d:%02d   |   %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), "DRIVING" if in_car else "ON FOOT"]
@@ -190,6 +196,7 @@ func _build_world() -> void:
     _build_job_sites()
     _build_bank()
     _spawn_pedestrians()
+    _build_police()
     _make_box(self, Vector3(-48, 0.03, 48), Vector3(24, 0.12, 24), Color(0.17, 0.42, 0.19), false, "Park")
     for index in range(12):
         var tree_x := -58.0 + float(index % 4) * 6.0
@@ -514,7 +521,9 @@ func _fire() -> void:
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     if not hit.is_empty():
         _make_box(self, hit.position, Vector3(0.18, 0.18, 0.18), Color(1.0, 0.65, 0.12), false, "ImpactMarker")
-    _status("Shot fired — combat is a prototype placeholder")
+    wanted_level = mini(5, wanted_level + 1)
+    wanted_timer = 75.0
+    _status("Shots reported — police response level %d" % wanted_level)
 
 func _do_job() -> void:
     if nearby_job < 0:
@@ -694,6 +703,61 @@ func _update_pedestrians(delta: float) -> void:
             npc.position += step * float(data["speed"]) * delta
             npc.rotation.y = atan2(-step.x, -step.z)
 
+func _build_police() -> void:
+    police_officer = Node3D.new()
+    police_officer.name = "PoliceOfficer"
+    police_officer.position = Vector3(-34, 0, 0)
+    add_child(police_officer)
+    var uniform := _make_capsule_part(police_officer, Vector3(0, 1.05, 0), 0.34, 1.45, Color(0.035, 0.075, 0.16), "Uniform")
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.22
+    head_mesh.height = 0.44
+    head.mesh = head_mesh
+    head.position.y = 1.98
+    head.material_override = _mat(Color(0.42, 0.28, 0.20), 0.8)
+    police_officer.add_child(head)
+    _make_box(police_officer, Vector3(0, 1.76, 0), Vector3(0.52, 0.12, 0.40), Color(0.025, 0.045, 0.10), false, "PoliceCap")
+    var badge := _make_box(police_officer, Vector3(0.20, 1.30, -0.31), Vector3(0.10, 0.14, 0.025), Color(0.88, 0.70, 0.24), false, "Badge")
+    _make_box(self, Vector3(-34, 0.65, -4), Vector3(2.1, 1.2, 4.4), Color(0.035, 0.07, 0.15), false, "PoliceCruiser")
+    _make_box(self, Vector3(-34, 1.32, -4), Vector3(1.65, 0.32, 1.9), Color(0.12, 0.17, 0.22), false, "PoliceCruiserGlass")
+    _make_box(self, Vector3(-34, 1.55, -4), Vector3(0.9, 0.14, 0.25), Color(0.85, 0.08, 0.06), false, "PoliceLightRed")
+    _make_box(self, Vector3(-34, 1.55, -3.72), Vector3(0.9, 0.14, 0.25), Color(0.08, 0.22, 0.95), false, "PoliceLightBlue")
+
+func _update_police(delta: float) -> void:
+    arrest_immunity = maxf(0.0, arrest_immunity - delta)
+    if wanted_level <= 0 or not is_instance_valid(police_officer):
+        return
+    wanted_timer = maxf(0.0, wanted_timer - delta)
+    var target_position := player.global_position
+    if in_car:
+        target_position = car_position
+    var chase_direction := target_position - police_officer.global_position
+    chase_direction.y = 0.0
+    if chase_direction.length() > 1.6:
+        var step := chase_direction.normalized()
+        police_officer.position += step * (police_speed + float(wanted_level) * 0.45) * delta
+        police_officer.rotation.y = atan2(-step.x, -step.z)
+    elif arrest_immunity <= 0.0:
+        var fine := mini(cash, 150 * wanted_level)
+        cash -= fine
+        wanted_level = 0
+        wanted_timer = 0.0
+        arrest_immunity = 8.0
+        police_officer.position = Vector3(-34, 0, 0)
+        if in_car:
+            in_car = false
+            car_speed = 0.0
+            player.global_position = car_position + Vector3(2.5, 0.2, 0)
+        player.global_position = Vector3(0, 1.0, 28)
+        player.velocity = Vector3.ZERO
+        _save_game(false)
+        _status("ARRESTED — $%d fine paid" % fine)
+        return
+    if wanted_timer <= 0.0:
+        wanted_level = maxi(0, wanted_level - 1)
+        wanted_timer = 75.0 if wanted_level > 0 else 0.0
+
 func _build_storefronts() -> void:
     var shops := [
         {"p": Vector3(17.0, 0, 17.0), "name": "CORNER STORE", "color": Color(0.72, 0.28, 0.12)},
@@ -764,6 +828,7 @@ func _load_game() -> void:
     car_yaw = float(config.get_value("vehicle", "yaw", car_yaw))
     job_cooldown = maxf(0.0, float(config.get_value("player", "job_cooldown", 0.0)))
     game_time_hours = fposmod(float(config.get_value("world", "game_time_hours", game_time_hours)), 24.0)
+    wanted_level = clampi(int(config.get_value("player", "wanted_level", 0)), 0, 5)
 
 func _save_game(show_feedback: bool = true) -> void:
     var config := ConfigFile.new()
@@ -771,6 +836,7 @@ func _save_game(show_feedback: bool = true) -> void:
     config.set_value("player", "bank_balance", bank_balance)
     config.set_value("player", "job_cooldown", job_cooldown)
     config.set_value("world", "game_time_hours", game_time_hours)
+    config.set_value("player", "wanted_level", wanted_level)
     var save_position := saved_player_position
     if is_instance_valid(player):
         save_position = player.global_position
