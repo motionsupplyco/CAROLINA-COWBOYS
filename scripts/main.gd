@@ -305,30 +305,16 @@ func _build_world() -> void:
             building_root.position = lot_position
             add_child(building_root)
             city_building_roots.append(building_root)
-            var building_path := "res://assets/models/b_small.glb" if height < 18.0 else ("res://assets/models/b_large.glb" if height > 28.0 else "res://assets/models/b_medium.glb")
-            var imported_building := _spawn_asset(building_root, building_path, Vector3.ZERO, Vector3.ONE, yaw)
-            if imported_building == null:
-                _make_box(building_root, Vector3(0, height * 0.5, 0), Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
-                for floor_index in range(1, int(height / 3.2)):
-                    _make_box(building_root, Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.075, 0.15, 0.19), false, "Windows")
-            else:
-                var building_collision := StaticBody3D.new()
-                building_collision.name = "BuildingCollision"
-                var building_shape := CollisionShape3D.new()
-                var building_box := BoxShape3D.new()
-                building_box.size = Vector3(width, height, depth)
-                building_shape.shape = building_box
-                building_shape.position.y = height * 0.5
-                building_collision.add_child(building_shape)
-                building_root.add_child(building_collision)
+            # This is a temporary, correctly-sized blockout only. Imported
+            # architecture replaces it after its real mesh bounds are measured.
+            _make_box(building_root, Vector3(0, height * 0.5, 0), Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
+            for floor_index in range(1, int(height / 3.2)):
+                _make_box(building_root, Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.075, 0.15, 0.19), false, "Windows")
             var building_kind := "red_brick_cottage" if height < 17.0 else ("city_building" if height > 27.0 else "realistic_house")
-            var model_scale := 5.4 if building_kind == "red_brick_cottage" else (8.0 if building_kind == "city_building" else 6.2)
-            model_scale *= rng.randf_range(0.92, 1.10)
             city_building_specs.append({
                 "position": lot_position,
                 "yaw": yaw,
                 "kind": building_kind,
-                "scale": model_scale,
                 "width": width,
                 "depth": depth,
                 "height": height
