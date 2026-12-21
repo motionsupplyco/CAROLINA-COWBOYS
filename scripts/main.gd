@@ -124,6 +124,10 @@ var city_building_roots: Array[Node3D] = []
 var remote_city_roots: Array[Node3D] = []
 var player_animation_player: AnimationPlayer
 var player_visual: Node3D
+var selected_character_key: String = "pedestrian_male"
+var game_started: bool = false
+var start_menu_layer: CanvasLayer
+var continue_button: Button
 var city_asset_urls: Dictionary = {
     "city_building": "https://cdn.mint.gg/owned-artifacts/45dece1a5ddba598c2d931ff6c5715c9efe5457bd4642381aed5af4e02e15aed",
     "realistic_house": "https://cdn.mint.gg/owned-artifacts/b9e2049efd24e067cfa7aaedee54a0114889d118a834a927ffc0eca300619b9b",
@@ -140,9 +144,12 @@ func _ready() -> void:
     _build_car()
     _build_hud()
     _start_remote_asset_pipeline()
+    _build_start_menu()
     _status("Welcome back to the city")
 
 func _process(delta: float) -> void:
+    if not game_started:
+        return
     fire_wait = maxf(0.0, fire_wait - delta)
     _update_day_night(delta)
     save_timer += delta
@@ -172,6 +179,8 @@ func _process(delta: float) -> void:
         prompt_label.text = "JOB: %s  •  tap WORK" % str(job_sites[nearby_job]["name"]) if nearby_job >= 0 else "Explore the city • find a marked workplace"
 
 func _physics_process(delta: float) -> void:
+    if not game_started:
+        return
     if in_car:
         _drive(delta)
     else:
@@ -567,6 +576,173 @@ func _build_hud() -> void:
     message_label.add_theme_constant_override("shadow_offset_y", 2)
     message_label.visible = false
     root.add_child(message_label)
+
+
+func _build_start_menu() -> void:
+    start_menu_layer = CanvasLayer.new()
+    start_menu_layer.layer = 50
+    add_child(start_menu_layer)
+    var backdrop := ColorRect.new()
+    backdrop.color = Color(0.025, 0.035, 0.055, 0.94)
+    backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    start_menu_layer.add_child(backdrop)
+
+    var panel := PanelContainer.new()
+    panel.anchor_left = 0.5
+    panel.anchor_right = 0.5
+    panel.anchor_top = 0.5
+    panel.anchor_bottom = 0.5
+    panel.offset_left = -270.0
+    panel.offset_right = 270.0
+    panel.offset_top = -285.0
+    panel.offset_bottom = 285.0
+    var panel_style := StyleBoxFlat.new()
+    panel_style.bg_color = Color(0.055, 0.075, 0.105, 0.98)
+    panel_style.border_color = Color(0.72, 0.57, 0.31, 0.95)
+    panel_style.set_border_width_all(2)
+    panel_style.set_corner_radius_all(18)
+    panel_style.content_margin_left = 30
+    panel_style.content_margin_right = 30
+    panel_style.content_margin_top = 26
+    panel_style.content_margin_bottom = 26
+    panel.add_theme_stylebox_override("panel", panel_style)
+    start_menu_layer.add_child(panel)
+
+    var stack := VBoxContainer.new()
+    stack.add_theme_constant_override("separation", 16)
+    panel.add_child(stack)
+
+    var title := Label.new()
+    title.text = "CAROLINA COWBOYS"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 34)
+    title.add_theme_color_override("font_color", Color(0.91, 0.77, 0.49))
+    stack.add_child(title)
+
+    var subtitle := Label.new()
+    subtitle.text = "YOUR CITY. YOUR STORY. YOUR RULES."
+    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    subtitle.add_theme_font_size_override("font_size", 13)
+    subtitle.add_theme_color_override("font_color", Color(0.72, 0.78, 0.86))
+    stack.add_child(subtitle)
+
+    stack.add_child(HSeparator.new())
+    var choose_label := Label.new()
+    choose_label.text = "CHOOSE YOUR CHARACTER"
+    choose_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    choose_label.add_theme_font_size_override("font_size", 16)
+    choose_label.add_theme_color_override("font_color", Color(0.95, 0.94, 0.9))
+    stack.add_child(choose_label)
+
+    var character_row := HBoxContainer.new()
+    character_row.alignment = BoxContainer.ALIGNMENT_CENTER
+    character_row.add_theme_constant_override("separation", 14)
+    stack.add_child(character_row)
+    var male_button := Button.new()
+    male_button.text = "MALE"
+    male_button.custom_minimum_size = Vector2(180, 54)
+    male_button.pressed.connect(_choose_character.bind("pedestrian_male"))
+    character_row.add_child(male_button)
+    var female_button := Button.new()
+    female_button.text = "FEMALE"
+    female_button.custom_minimum_size = Vector2(180, 54)
+    female_button.pressed.connect(_choose_character.bind("pedestrian_female"))
+    character_row.add_child(female_button)
+
+    var selection_note := Label.new()
+    selection_note.name = "SelectionNote"
+    selection_note.text = "Selected: MALE"
+    selection_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    selection_note.add_theme_color_override("font_color", Color(0.83, 0.84, 0.87))
+    stack.add_child(selection_note)
+
+    var new_game_button := Button.new()
+    new_game_button.text = "START NEW GAME"
+    new_game_button.custom_minimum_size = Vector2(0, 62)
+    new_game_button.add_theme_font_size_override("font_size", 20)
+    new_game_button.pressed.connect(_start_new_game)
+    stack.add_child(new_game_button)
+
+    continue_button = Button.new()
+    continue_button.text = "CONTINUE"
+    continue_button.custom_minimum_size = Vector2(0, 54)
+    continue_button.disabled = not FileAccess.file_exists("user://carolina_cowboys_save.cfg")
+    continue_button.pressed.connect(_continue_game)
+    stack.add_child(continue_button)
+
+    var footer := Label.new()
+    footer.text = "MOBILE OPEN-WORLD ROLEPLAY"
+    footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    footer.add_theme_font_size_override("font_size", 11)
+    footer.add_theme_color_override("font_color", Color(0.55, 0.61, 0.69))
+    stack.add_child(footer)
+
+
+func _choose_character(character_key: String) -> void:
+    selected_character_key = character_key
+    var note := start_menu_layer.find_child("SelectionNote", true, false) as Label
+    if note:
+        note.text = "Selected: FEMALE" if character_key == "pedestrian_female" else "Selected: MALE"
+    _refresh_player_character()
+
+
+func _refresh_player_character() -> void:
+    if not is_instance_valid(player) or not remote_asset_scenes.has(selected_character_key):
+        return
+    if is_instance_valid(player_visual):
+        player_visual.queue_free()
+        player_visual = null
+    for child in player.get_children():
+        if child is MeshInstance3D:
+            child.queue_free()
+    player_left_leg = null
+    player_right_leg = null
+    player_left_arm = null
+    player_right_arm = null
+    var character_scene: PackedScene = remote_asset_scenes[selected_character_key]
+    player_visual = character_scene.instantiate() as Node3D
+    if player_visual == null:
+        return
+    player_visual.name = "SelectedPlayerCharacter"
+    player.add_child(player_visual)
+    player_animation_player = _find_animation_player(player_visual)
+    _set_character_animation(player_animation_player, "idle")
+
+
+func _start_new_game() -> void:
+    cash = 500
+    bank_balance = 2500
+    saved_player_position = Vector3(0, 1.0, 5.0)
+    saved_car_position = Vector3(7.0, 0.0, -5.0)
+    car_position = saved_car_position
+    car_yaw = 0.0
+    job_cooldown = 0.0
+    game_time_hours = 8.0
+    wanted_level = 0
+    player_health = 100.0
+    hunger = 100.0
+    thirst = 100.0
+    business_owned = false
+    business_income_timer = 0.0
+    if is_instance_valid(player):
+        player.global_position = saved_player_position
+    _begin_game()
+
+
+func _continue_game() -> void:
+    _load_game()
+    if is_instance_valid(player):
+        player.global_position = saved_player_position
+    _begin_game()
+
+
+func _begin_game() -> void:
+    game_started = true
+    if is_instance_valid(start_menu_layer):
+        start_menu_layer.visible = false
+    _refresh_player_character()
+    _status("Welcome to Carolina. Make your name.")
+
 
 func _add_hold_button(parent: Control, caption: String, offset: Vector2, action: String) -> void:
     var button := Button.new()
@@ -1075,21 +1251,7 @@ func _replace_city_buildings() -> void:
         remote_city_roots.append(root)
 
 func _apply_realistic_characters() -> void:
-    if is_instance_valid(player) and remote_asset_scenes.has("pedestrian_male") and player_visual == null:
-        for child in player.get_children():
-            if child is MeshInstance3D:
-                child.queue_free()
-        player_left_leg = null
-        player_right_leg = null
-        player_left_arm = null
-        player_right_arm = null
-        var player_scene: PackedScene = remote_asset_scenes["pedestrian_male"]
-        player_visual = player_scene.instantiate() as Node3D
-        if player_visual:
-            player_visual.name = "RealisticPlayerCharacter"
-            player.add_child(player_visual)
-            player_animation_player = _find_animation_player(player_visual)
-            _set_character_animation(player_animation_player, "idle")
+    _refresh_player_character()
     for index in range(npcs.size()):
         var data: Dictionary = npcs[index]
         var preferred_key := "pedestrian_female" if index % 2 == 1 else "pedestrian_male"
