@@ -131,6 +131,8 @@ var continue_button: Button
 var start_game_button: Button
 var load_progress_label: Label
 var load_progress_bar: ProgressBar
+var character_preview_root: Node3D
+var character_preview_animation: AnimationPlayer
 var remote_asset_loads_total: int = 0
 var remote_asset_loads_completed: int = 0
 var remote_asset_loads_finished: Dictionary = {}
@@ -642,18 +644,22 @@ func _build_start_menu() -> void:
 
     var character_row := HBoxContainer.new()
     character_row.alignment = BoxContainer.ALIGNMENT_CENTER
-    character_row.add_theme_constant_override("separation", 14)
+    character_row.add_theme_constant_override("separation", 12)
     stack.add_child(character_row)
+    _build_character_preview(character_row)
+    var character_buttons := VBoxContainer.new()
+    character_buttons.add_theme_constant_override("separation", 10)
+    character_row.add_child(character_buttons)
     var male_button := Button.new()
     male_button.text = "MALE"
-    male_button.custom_minimum_size = Vector2(180, 54)
+    male_button.custom_minimum_size = Vector2(142, 58)
     male_button.pressed.connect(_choose_character.bind("pedestrian_male"))
-    character_row.add_child(male_button)
+    character_buttons.add_child(male_button)
     var female_button := Button.new()
     female_button.text = "FEMALE"
-    female_button.custom_minimum_size = Vector2(180, 54)
+    female_button.custom_minimum_size = Vector2(142, 58)
     female_button.pressed.connect(_choose_character.bind("pedestrian_female"))
-    character_row.add_child(female_button)
+    character_buttons.add_child(female_button)
 
     var selection_note := Label.new()
     selection_note.name = "SelectionNote"
@@ -704,6 +710,69 @@ func _choose_character(character_key: String) -> void:
     if note:
         note.text = "Selected: FEMALE" if character_key == "pedestrian_female" else "Selected: MALE"
     _refresh_player_character()
+    _refresh_character_preview()
+
+
+func _build_character_preview(parent: Control) -> void:
+    var preview_container := SubViewportContainer.new()
+    preview_container.name = "CharacterPreview"
+    preview_container.custom_minimum_size = Vector2(156, 156)
+    preview_container.stretch = true
+    parent.add_child(preview_container)
+    var preview_viewport := SubViewport.new()
+    preview_viewport.name = "CharacterPreviewViewport"
+    preview_viewport.size = Vector2i(312, 312)
+    preview_viewport.transparent_bg = false
+    preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+    preview_container.add_child(preview_viewport)
+    var preview_environment := WorldEnvironment.new()
+    var preview_world := Environment.new()
+    preview_world.background_mode = Environment.BG_COLOR
+    preview_world.background_color = Color(0.075, 0.095, 0.13, 1.0)
+    preview_world.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    preview_world.ambient_light_color = Color(0.72, 0.77, 0.88)
+    preview_world.ambient_light_energy = 0.8
+    preview_environment.environment = preview_world
+    preview_viewport.add_child(preview_environment)
+    character_preview_root = Node3D.new()
+    character_preview_root.name = "PreviewStage"
+    preview_viewport.add_child(character_preview_root)
+    var preview_camera := Camera3D.new()
+    preview_camera.position = Vector3(0, 1.12, 3.6)
+    preview_camera.fov = 36.0
+    preview_camera.current = true
+    preview_camera.look_at(Vector3(0, 0.98, 0), Vector3.UP)
+    character_preview_root.add_child(preview_camera)
+    var key_light := DirectionalLight3D.new()
+    key_light.rotation_degrees = Vector3(-28, -28, 0)
+    key_light.light_energy = 1.35
+    character_preview_root.add_child(key_light)
+    var fill_light := OmniLight3D.new()
+    fill_light.position = Vector3(1.6, 1.8, 1.4)
+    fill_light.light_energy = 0.55
+    fill_light.omni_range = 5.0
+    character_preview_root.add_child(fill_light)
+    _refresh_character_preview()
+
+
+func _refresh_character_preview() -> void:
+    if not is_instance_valid(character_preview_root):
+        return
+    for child in character_preview_root.get_children():
+        if child is Node3D and not child is Camera3D and not child is Light3D:
+            child.queue_free()
+    character_preview_animation = null
+    if not remote_asset_scenes.has(selected_character_key):
+        return
+    var preview_scene: PackedScene = remote_asset_scenes[selected_character_key]
+    var preview_model := preview_scene.instantiate() as Node3D
+    if preview_model == null:
+        return
+    preview_model.name = "SelectedCharacterPreview"
+    preview_model.rotation.y = PI
+    character_preview_root.add_child(preview_model)
+    character_preview_animation = _find_animation_player(preview_model)
+    _set_character_animation(character_preview_animation, "idle")
 
 
 func _refresh_player_character() -> void:
@@ -727,6 +796,7 @@ func _refresh_player_character() -> void:
     player.add_child(player_visual)
     player_animation_player = _find_animation_player(player_visual)
     _set_character_animation(player_animation_player, "idle")
+    _refresh_character_preview()
 
 
 func _start_new_game() -> void:
