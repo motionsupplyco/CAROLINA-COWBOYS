@@ -1517,23 +1517,6 @@ func _build_crosswalks() -> void:
         _make_box(self, Vector3(offset, 0.055, 10.0), Vector3(1.15, 0.035, 3.8), Color(0.88, 0.87, 0.80), false, "CrosswalkStripe")
         _make_box(self, Vector3(10.0, 0.055, offset), Vector3(3.8, 0.035, 1.15), Color(0.88, 0.87, 0.80), false, "CrosswalkStripe")
 
-func _unhandled_input(event: InputEvent) -> void:
-    if event is InputEventScreenTouch:
-        if event.pressed and event.position.x > get_viewport().get_visible_rect().size.x * 0.42:
-            look_finger = event.index
-            previous_look = event.position
-        elif not event.pressed and event.index == look_finger:
-            look_finger = -1
-    elif event is InputEventScreenDrag and event.index == look_finger:
-        var movement: Vector2 = event.position - previous_look
-        previous_look = event.position
-        camera_pivot.rotation.y -= movement.x * 0.006
-        camera_pivot.rotation.x = clampf(camera_pivot.rotation.x - movement.y * 0.004, -0.85, 0.25)
-    elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-        camera_pivot.rotation.y -= event.relative.x * 0.006
-        camera_pivot.rotation.x = clampf(camera_pivot.rotation.x - event.relative.y * 0.004, -0.85, 0.25)
-
-
 func _load_game() -> void:
     var config := ConfigFile.new()
     var error := config.load("user://carolina_cowboys_save.cfg")
