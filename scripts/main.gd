@@ -208,6 +208,7 @@ func _build_world() -> void:
     _spawn_asset(self, "res://assets/models/stop_sign.glb", Vector3(-11.5, 0, 11.5), Vector3(2.0, 2.0, 2.0))
     _build_storefronts()
     _build_crosswalks()
+    _build_traffic_lights()
     _build_job_sites()
     _build_bank()
     _spawn_pedestrians()
@@ -853,6 +854,21 @@ func _build_storefronts() -> void:
         label.modulate = Color.WHITE
         label.outline_size = 8
         add_child(label)
+
+func _build_traffic_lights() -> void:
+    for corner in [Vector3(-9.0, 0, -9.0), Vector3(9.0, 0, 9.0)]:
+        _make_box(self, corner + Vector3(0, 3.0, 0), Vector3(0.16, 6.0, 0.16), Color(0.10, 0.11, 0.12), false, "SignalPole")
+        _make_box(self, corner + Vector3(0, 5.35, -0.42), Vector3(0.48, 1.12, 0.38), Color(0.045, 0.05, 0.055), false, "SignalHousing")
+        for i in range(3):
+            var lens := MeshInstance3D.new()
+            var sphere := SphereMesh.new()
+            sphere.radius = 0.13
+            sphere.height = 0.26
+            lens.mesh = sphere
+            lens.position = corner + Vector3(0, 5.72 - float(i) * 0.36, -0.64)
+            var color := [Color(0.9, 0.08, 0.05), Color(0.95, 0.58, 0.05), Color(0.08, 0.72, 0.22)][i]
+            lens.material_override = _mat(color, 0.25)
+            add_child(lens)
 
 func _build_crosswalks() -> void:
     for i in range(7):
