@@ -8,3 +8,11 @@ License: **CC0 1.0 Universal**. Commercial use, modification and redistribution 
 Included GLB assets: car, taxi, house, apartment tower, corner shop, market, gas station, office tower, fire hydrant, stop sign.
 
 These are lightweight stylized low-poly meshes, not photorealistic assets. They replace several placeholder primitives and are suitable for mobile performance.
+
+
+## Surface textures
+
+Road, concrete and grass preview textures are from the **FPS Buildings Environment Kit** collection:
+https://github.com/petroulacl/fps-buildings-env-kit
+
+Original texture source: **ambientCG**, CC0 1.0. The collection README identifies its included ambientCG materials as CC0 / public domain. The PNG previews are used as tiled albedo maps for the prototype's roads, sidewalks and ground. The source collection's README and license files are included at the source repository.
