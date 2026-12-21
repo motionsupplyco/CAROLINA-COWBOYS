@@ -86,6 +86,8 @@ var look_finger := -1
 var previous_look := Vector2.ZERO
 var fire_wait := 0.0
 var status_label: Label
+var message_label: Label
+var message_timer := 0.0
 var npcs: Array[Dictionary] = []
 var job_sites: Array[Dictionary] = []
 var job_cooldown := 0.0
@@ -147,6 +149,10 @@ func _process(delta: float) -> void:
     _find_nearest_job()
     if status_label:
         status_label.text = "CASH $%d  •  BANK $%d  •  %02d:%02d\nHP %d  •  FOOD %d  •  WATER %d  •  WANTED %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), int(player_health), int(hunger), int(thirst), "★".repeat(wanted_level)]
+    if message_timer > 0.0:
+        message_timer = maxf(0.0, message_timer - delta)
+        if message_label:
+            message_label.visible = message_timer > 0.0
     if prompt_label:
         prompt_label.text = "JOB: %s  •  tap WORK" % str(job_sites[nearby_job]["name"]) if nearby_job >= 0 else "Explore the city • find a marked workplace"
 
@@ -509,6 +515,26 @@ func _build_hud() -> void:
     prompt_label.add_theme_color_override("font_color", Color(1.0, 0.91, 0.65))
     root.add_child(prompt_label)
 
+    message_label = Label.new()
+    message_label.anchor_left = 0.5
+    message_label.anchor_right = 0.5
+    message_label.anchor_top = 1.0
+    message_label.anchor_bottom = 1.0
+    message_label.offset_left = -240
+    message_label.offset_right = 240
+    message_label.offset_top = -104
+    message_label.offset_bottom = -66
+    message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    message_label.add_theme_font_size_override("font_size", 16)
+    message_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))
+    message_label.add_theme_color_override("font_shadow_color", Color(0.02, 0.02, 0.03, 0.95))
+    message_label.add_theme_constant_override("shadow_offset_x", 2)
+    message_label.add_theme_constant_override("shadow_offset_y", 2)
+    message_label.visible = false
+    root.add_child(message_label)
+
 func _add_hold_button(parent: Control, caption: String, offset: Vector2, action: String) -> void:
     var button := Button.new()
     button.text = caption
@@ -598,7 +624,7 @@ func _toggle_car() -> void:
     if not in_car and player.global_position.distance_to(car_position) < 7.0:
         in_car = true
         car_speed = 0.0
-        _status("Driving — use the directional buttons")
+        _status("Driving — steer and accelerate with the joystick")
     elif in_car:
         in_car = false
         player.global_position = car_position + car.global_transform.basis.x * 2.5 + Vector3(0, 0.2, 0)
@@ -722,8 +748,10 @@ func _use_shop() -> void:
     _status("Corner Store: meal + drink purchased — $35")
 
 func _status(message: String) -> void:
-    if status_label:
-        status_label.text = "CAROLINA COWBOYS   |   CASH $%d   |   BANK $%d   |   %s" % [cash, bank_balance, message]
+    if message_label:
+        message_label.text = message
+        message_label.visible = true
+        message_timer = 3.0
 
 func _make_box(parent: Node, position: Vector3, size: Vector3, color: Color, solid: bool, object_name: String) -> MeshInstance3D:
     var holder: Node3D
