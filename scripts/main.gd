@@ -909,7 +909,7 @@ func _build_traffic_lights() -> void:
             sphere.height = 0.26
             lens.mesh = sphere
             lens.position = corner + Vector3(0, 5.72 - float(i) * 0.36, -0.64)
-            var color := [Color(0.9, 0.08, 0.05), Color(0.95, 0.58, 0.05), Color(0.08, 0.72, 0.22)][i]
+            var color: Color = [Color(0.9, 0.08, 0.05), Color(0.95, 0.58, 0.05), Color(0.08, 0.72, 0.22)][i]
             lens.material_override = _mat(color, 0.25)
             add_child(lens)
 
