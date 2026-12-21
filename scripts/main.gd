@@ -736,14 +736,14 @@ func _save_game(show_feedback: bool = true) -> void:
     config.set_value("player", "cash", cash)
     config.set_value("player", "bank_balance", bank_balance)
     config.set_value("player", "job_cooldown", job_cooldown)
+    var save_position := saved_player_position
     if is_instance_valid(player):
-        config.set_value("player", "x", player.global_position.x)
-        config.set_value("player", "y", player.global_position.y)
-        config.set_value("player", "z", player.global_position.z)
-    else:
-        config.set_value("player", "x", saved_player_position.x)
-        config.set_value("player", "y", saved_player_position.y)
-        config.set_value("player", "z", saved_player_position.z)
+        save_position = player.global_position
+    if in_car:
+        save_position = car_position + Vector3(2.5, 0.2, 0.0)
+    config.set_value("player", "x", save_position.x)
+    config.set_value("player", "y", save_position.y)
+    config.set_value("player", "z", save_position.z)
     config.set_value("vehicle", "x", car_position.x)
     config.set_value("vehicle", "y", car_position.y)
     config.set_value("vehicle", "z", car_position.z)
