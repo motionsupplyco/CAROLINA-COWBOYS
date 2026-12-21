@@ -537,11 +537,48 @@ func _fire() -> void:
     var ray_end := ray_start + (-camera.global_transform.basis.z * 70.0)
     var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
-    if not hit.is_empty():
+    var shot_direction := -camera.global_transform.basis.z
+    var closest_npc := -1
+    var closest_distance := 70.0
+    for i in range(npcs.size()):
+        var npc_node: Node3D = npcs[i]["node"]
+        if not is_instance_valid(npc_node):
+            continue
+        var to_npc := npc_node.global_position + Vector3(0, 1.0, 0) - ray_start
+        var along_ray := to_npc.dot(shot_direction)
+        if along_ray < 0.0 or along_ray > 70.0:
+            continue
+        var nearest_point := ray_start + shot_direction * along_ray
+        var miss_distance := npc_node.global_position.distance_to(nearest_point)
+        if miss_distance < 0.9 and along_ray < closest_distance:
+            closest_npc = i
+            closest_distance = along_ray
+    if closest_npc >= 0:
+        var npc_data: Dictionary = npcs[closest_npc]
+        var remaining_health: float = float(npc_data["health"]) - 34.0
+        npc_data["health"] = remaining_health
+        var npc_node: Node3D = npc_data["node"]
+        var body_mesh: MeshInstance3D = npc_data["body"]
+        if remaining_health <= 0.0:
+            npc_node.queue_free()
+            npcs.remove_at(closest_npc)
+            _status("Pedestrian down — emergency services alerted")
+        else:
+            var body_material := body_mesh.material_override as StandardMaterial3D
+            if body_material:
+                body_material.albedo_color = Color(0.48, 0.075, 0.055)
+            var escape_direction := (npc_node.global_position - player.global_position).normalized()
+            npc_data["target"] = npc_node.position + escape_direction * 28.0
+            npc_data["speed"] = 4.8
+            npcs[closest_npc] = npc_data
+            _status("Pedestrian hit — %d health remaining" % int(remaining_health))
+    elif not hit.is_empty():
         _make_box(self, hit.position, Vector3(0.18, 0.18, 0.18), Color(1.0, 0.65, 0.12), false, "ImpactMarker")
+        _status("Shot hit the environment")
+    else:
+        _status("Missed — aim closer to a target")
     wanted_level = mini(5, wanted_level + 1)
     wanted_timer = 75.0
-    _status("Shots reported — police response level %d" % wanted_level)
 
 func _do_job() -> void:
     if nearby_job < 0:
@@ -755,17 +792,21 @@ func _spawn_pedestrians() -> void:
         head.material_override = skin
         npc.add_child(head)
         var target: Vector3 = starts[(i + 2) % starts.size()]
-        npcs.append({"node": npc, "target": target, "speed": 1.0 + float(i % 3) * 0.25})
+        npcs.append({"node": npc, "body": body, "target": target, "speed": 1.0 + float(i % 3) * 0.25, "health": 100.0})
 
 func _update_pedestrians(delta: float) -> void:
-    for data in npcs:
+    for i in range(npcs.size()):
+        var data: Dictionary = npcs[i]
         var npc: Node3D = data["node"]
+        if not is_instance_valid(npc):
+            continue
         var target: Vector3 = data["target"]
         var direction := target - npc.position
-        direction.y = 0
+        direction.y = 0.0
         if direction.length() < 1.0:
-            var next_index := randi_range(0, npcs.size() + 3)
             data["target"] = Vector3(randf_range(-24, 24), 0, randf_range(-24, 24))
+            data["speed"] = 1.0 + randf_range(0.0, 0.7)
+            npcs[i] = data
         else:
             var step := direction.normalized()
             npc.position += step * float(data["speed"]) * delta
