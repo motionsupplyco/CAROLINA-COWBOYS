@@ -495,7 +495,10 @@ func _build_car() -> void:
             _make_box(car, Vector3(side * 0.72, 0.50, 2.06), Vector3(0.38, 0.22, 0.08), Color(0.72, 0.035, 0.025), false, "TailLight")
 
     # A dedicated collision body makes the car queryable even when its GLB has no physics shapes.
-    car_collision_body = StaticBody3D.new()
+    # This collider moves with the car every physics frame. AnimatableBody3D
+    # keeps its transform synchronized with the physics server, unlike a
+    # manually moved StaticBody3D, which can produce stale collision queries.
+    car_collision_body = AnimatableBody3D.new()
     car_collision_body.name = "VehicleCollision"
     var vehicle_shape := CollisionShape3D.new()
     var vehicle_box := BoxShape3D.new()
