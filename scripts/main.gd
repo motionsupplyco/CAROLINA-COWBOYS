@@ -1014,6 +1014,7 @@ func _register_remote_asset(asset_key: String, bytes: PackedByteArray) -> bool:
         push_warning("GLB %s did not generate a scene." % asset_key)
         return false
     var packed_scene := PackedScene.new()
+    _assign_scene_owner(generated_scene, generated_scene)
     var pack_error: Error = packed_scene.pack(generated_scene)
     generated_scene.free()
     if pack_error != OK:
@@ -1119,6 +1120,11 @@ func _apply_realistic_characters() -> void:
         data["asset_key"] = asset_key
         data["animation_player"] = _find_animation_player(npc_visual)
         npcs[index] = data
+
+func _assign_scene_owner(node: Node, scene_root: Node) -> void:
+    for child in node.get_children():
+        child.owner = scene_root
+        _assign_scene_owner(child, scene_root)
 
 func _find_animation_player(root: Node) -> AnimationPlayer:
     for child in root.get_children():
