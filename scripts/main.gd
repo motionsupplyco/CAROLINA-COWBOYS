@@ -59,8 +59,8 @@ class VirtualJoystick extends Control:
         draw_circle(center + knob_position, 31.0, Color(0.82, 0.86, 0.91, 0.82))
         draw_arc(center + knob_position, 31.0, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.9), 2.0, true)
 
-# CAROLINA COWBOYS — mobile-first Godot prototype.
-# The city is generated at runtime so the project needs no external assets.
+# CAROLINA COWBOYS — mobile-first Godot open-world prototype.
+# Bundled low-poly fallbacks keep the game playable while cached CC0 high-detail GLBs load.
 
 const GRAVITY := 22.0
 const WALK_SPEED := 7.0
