@@ -145,9 +145,8 @@ func _physics_process(delta: float) -> void:
         _move_player(delta)
 
 func _input(event: InputEvent) -> void:
-    if not game_started or not is_instance_valid(move_joystick) or in_car and movement_touch_id == -1:
-        if not game_started or not is_instance_valid(move_joystick):
-            return
+    if not game_started or not is_instance_valid(move_joystick):
+        return
     var viewport_size: Vector2 = get_viewport().get_visible_rect().size
     if event is InputEventScreenTouch:
         if event.pressed and movement_touch_id == -1 and event.position.x < viewport_size.x * 0.48:
