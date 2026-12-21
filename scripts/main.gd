@@ -1338,22 +1338,31 @@ func _mark_asset_load_failed(asset_key: String, reason: String) -> void:
 
 
 func _update_loading_progress() -> void:
+    var finished_count: int = remote_asset_loads_completed + remote_asset_loads_failed
+    var all_finished: bool = remote_asset_loads_total > 0 and finished_count >= remote_asset_loads_total
+
     if is_instance_valid(load_progress_bar):
         load_progress_bar.max_value = maxf(1.0, float(remote_asset_loads_total))
-        load_progress_bar.value = remote_asset_loads_completed + remote_asset_loads_failed
+        load_progress_bar.value = finished_count
+
     if is_instance_valid(load_progress_label):
-        load_progress_label.text = "LOADING ASSETS  %d / %d" % [remote_asset_loads_completed + remote_asset_loads_failed, remote_asset_loads_total]
-    if remote_asset_loads_completed + remote_asset_loads_failed >= remote_asset_loads_total and remote_asset_loads_total > 0:
-        if is_instance_valid(load_progress_label):
+        if all_finished:
             if remote_asset_loads_failed == 0:
-                load_progress_label.text = "ALL ASSETS LOADED  •  CHARACTER SELECTED BELOW"
+                load_progress_label.text = "CITY READY  •  ALL MODELS LOADED"
             else:
-                load_progress_label.text = "%d ASSETS FAILED  •  FALLBACK MODE ACTIVE" % remote_asset_loads_failed
-        if is_instance_valid(start_game_button):
-            start_game_button.disabled = false
-            start_game_button.text = "START NEW GAME" if remote_asset_loads_failed == 0 else "START (SOME ASSETS MISSING)"
-        if is_instance_valid(continue_button):
-            continue_button.disabled = not FileAccess.file_exists("user://carolina_cowboys_save.cfg")
+                load_progress_label.text = "%d MODELS UNAVAILABLE  •  USING BUILT-IN FALLBACKS" % remote_asset_loads_failed
+        else:
+            load_progress_label.text = "CITY MODELS %d / %d  •  YOU CAN PLAY NOW" % [finished_count, remote_asset_loads_total]
+
+    # Never hold the player at the title screen while optional network assets
+    # download. The built-in collision-safe world and character are ready first;
+    # downloaded models replace their fallbacks as each asset finishes.
+    if is_instance_valid(start_game_button):
+        start_game_button.disabled = false
+        start_game_button.text = "START NEW GAME" if all_finished and remote_asset_loads_failed == 0 else "PLAY NOW"
+
+    if is_instance_valid(continue_button):
+        continue_button.disabled = not FileAccess.file_exists("user://carolina_cowboys_save.cfg")
 
 func _load_remote_asset(asset_key: String, url: String) -> void:
     var cache_path := "user://carolina_assets/%s.glb" % asset_key
