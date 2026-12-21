@@ -735,8 +735,8 @@ func _build_character_preview(parent: Control) -> void:
     preview_camera.position = Vector3(0, 1.12, 3.6)
     preview_camera.fov = 36.0
     preview_camera.current = true
-    preview_camera.look_at(Vector3(0, 0.98, 0), Vector3.UP)
     character_preview_root.add_child(preview_camera)
+    preview_camera.look_at(Vector3(0, 0.98, 0), Vector3.UP)
     var key_light := DirectionalLight3D.new()
     key_light.rotation_degrees = Vector3(-28, -28, 0)
     key_light.light_energy = 1.35
