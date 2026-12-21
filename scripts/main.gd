@@ -1729,6 +1729,18 @@ func _build_storefronts() -> void:
             _make_box(self, p + Vector3(4.45, 1.65, -4.12), Vector3(0.12, 2.5, 0.16), Color(0.76, 0.72, 0.62), false, "StoreFrame")
             _make_box(self, p + Vector3(2.75, 1.25, -4.2), Vector3(1.15, 2.1, 0.20), Color(0.20, 0.24, 0.25), false, "StoreDoor")
             _make_box(self, p + Vector3(0, 0.12, -5.3), Vector3(12.0, 0.22, 2.0), Color(0.48, 0.47, 0.43), false, "StoreEntry")
+        else:
+            # Imported storefronts are visual-only GLBs; give each a reliable
+            # gameplay collider so players and vehicles cannot pass through it.
+            var shop_collision_body := StaticBody3D.new()
+            shop_collision_body.name = "StorefrontCollision"
+            shop_collision_body.position = p + Vector3(0.0, 2.5, 0.0)
+            var shop_collision := CollisionShape3D.new()
+            var shop_collision_shape := BoxShape3D.new()
+            shop_collision_shape.size = Vector3(11.0, 5.0, 8.0)
+            shop_collision.shape = shop_collision_shape
+            shop_collision_body.add_child(shop_collision)
+            add_child(shop_collision_body)
         var label := Label3D.new()
         label.text = str(shop["name"])
         label.position = p + Vector3(0, 3.23, -4.25)
