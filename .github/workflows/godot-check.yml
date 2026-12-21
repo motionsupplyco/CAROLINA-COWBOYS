@@ -28,11 +28,16 @@ jobs:
             "https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb"
             "https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb"
           )
-          for url in "${urls[@]}"; do
-            curl --location --fail --silent --show-error --max-time 60 "$url" -o /tmp/carolina-asset.glb
-            test "$(head -c 4 /tmp/carolina-asset.glb)" = "glTF"
-            test "$(stat -c%s /tmp/carolina-asset.glb)" -gt 100000
+          names=(city_building realistic_house red_brick_cottage pedestrian_male pedestrian_female)
+          mkdir -p assets/ci_verify
+          for index in "${!urls[@]}"; do
+            file="assets/ci_verify/${names[$index]}.glb"
+            curl --location --fail --silent --show-error --max-time 60 "${urls[$index]}" -o "$file"
+            test "$(head -c 4 "$file")" = "glTF"
+            test "$(stat -c%s "$file")" -gt 100000
           done
+          godot --headless --path . --script res://scripts/verify_glb_assets.gd
+          rm -rf assets/ci_verify
       - name: Import and parse project
         run: godot --headless --editor --path . --quit
       - name: Launch main scene headlessly
