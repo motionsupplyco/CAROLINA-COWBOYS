@@ -107,36 +107,49 @@ func _build_world() -> void:
 func _build_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
-    player.position = Vector3(4, 2, 8)
+    player.position = Vector3(0, 1.0, 5.0)
     add_child(player)
 
-    var body_mesh := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.48
-    capsule.height = 1.9
-    body_mesh.mesh = capsule
-    body_mesh.position.y = 0.95
-    var body_material := StandardMaterial3D.new()
-    body_material.albedo_color = Color(0.16, 0.20, 0.27)
-    body_mesh.material_override = body_material
-    player.add_child(body_mesh)
+    # Visible low-poly human character — not a capsule placeholder.
+    _make_character_part(player, Vector3(0, 1.18, 0), Vector3(0.72, 0.92, 0.38), Color(0.10, 0.16, 0.25), "Jacket")
+    _make_character_part(player, Vector3(0, 1.82, 0), Vector3(0.42, 0.48, 0.42), Color(0.55, 0.34, 0.23), "Head")
+    _make_character_part(player, Vector3(0, 2.04, 0), Vector3(0.46, 0.18, 0.46), Color(0.08, 0.07, 0.06), "Hair")
+    _make_character_part(player, Vector3(-0.48, 1.18, 0), Vector3(0.22, 0.82, 0.24), Color(0.55, 0.34, 0.23), "LeftArm")
+    _make_character_part(player, Vector3(0.48, 1.18, 0), Vector3(0.22, 0.82, 0.24), Color(0.55, 0.34, 0.23), "RightArm")
+    _make_character_part(player, Vector3(-0.19, 0.48, 0), Vector3(0.27, 0.86, 0.30), Color(0.12, 0.13, 0.16), "LeftLeg")
+    _make_character_part(player, Vector3(0.19, 0.48, 0), Vector3(0.27, 0.86, 0.30), Color(0.12, 0.13, 0.16), "RightLeg")
+    _make_character_part(player, Vector3(-0.19, 0.08, -0.08), Vector3(0.31, 0.16, 0.48), Color(0.035, 0.035, 0.04), "LeftShoe")
+    _make_character_part(player, Vector3(0.19, 0.08, -0.08), Vector3(0.31, 0.16, 0.48), Color(0.035, 0.035, 0.04), "RightShoe")
 
     var collision := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
-    capsule_shape.radius = 0.48
-    capsule_shape.height = 1.9
+    capsule_shape.radius = 0.42
+    capsule_shape.height = 2.0
     collision.shape = capsule_shape
-    collision.position.y = 0.95
+    collision.position.y = 1.0
     player.add_child(collision)
 
     camera_pivot = Node3D.new()
-    camera_pivot.position = Vector3(0, 1.55, 0)
+    camera_pivot.position = Vector3(0, 1.45, 0)
     player.add_child(camera_pivot)
     camera = Camera3D.new()
-    camera.position = Vector3(0, 2.5, 6.5)
-    camera.rotation.x = -0.22
+    camera.position = Vector3(0, 2.4, 6.8)
+    camera.look_at(Vector3(0, 1.1, 0), Vector3.UP)
     camera.current = true
     camera_pivot.add_child(camera)
+
+func _make_character_part(parent: Node3D, position: Vector3, size: Vector3, color: Color, part_name: String) -> void:
+    var part := MeshInstance3D.new()
+    part.name = part_name
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    part.mesh = mesh
+    part.position = position
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.72
+    part.material_override = material
+    parent.add_child(part)
 
 func _build_car() -> void:
     car = Node3D.new()
