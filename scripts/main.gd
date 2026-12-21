@@ -255,6 +255,16 @@ func _build_world() -> void:
                 _make_box(building_root, Vector3(0, height * 0.5, 0), Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
                 for floor_index in range(1, int(height / 3.2)):
                     _make_box(building_root, Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.075, 0.15, 0.19), false, "Windows")
+            else:
+                var building_collision := StaticBody3D.new()
+                building_collision.name = "BuildingCollision"
+                var building_shape := CollisionShape3D.new()
+                var building_box := BoxShape3D.new()
+                building_box.size = Vector3(width, height, depth)
+                building_shape.shape = building_box
+                building_shape.position.y = height * 0.5
+                building_collision.add_child(building_shape)
+                building_root.add_child(building_collision)
             var building_kind := "red_brick_cottage" if height < 17.0 else ("city_building" if height > 27.0 else "realistic_house")
             var model_scale := 5.4 if building_kind == "red_brick_cottage" else (8.0 if building_kind == "city_building" else 6.2)
             model_scale *= rng.randf_range(0.92, 1.10)
@@ -333,14 +343,22 @@ func _build_player() -> void:
     camera_pivot = Node3D.new()
     camera_pivot.position = Vector3(0, 1.45, 0)
     player.add_child(camera_pivot)
+    var camera_arm := SpringArm3D.new()
+    camera_arm.name = "CameraCollisionBoom"
+    camera_arm.spring_length = 6.6
+    camera_arm.margin = 0.18
+    camera_arm.collision_mask = 1
+    var camera_probe := SphereShape3D.new()
+    camera_probe.radius = 0.28
+    camera_arm.shape = camera_probe
+    camera_pivot.add_child(camera_arm)
     camera = Camera3D.new()
-    camera.position = Vector3(0, 2.35, 6.6)
+    camera.position = Vector3.ZERO
     camera.fov = 68.0
     camera.near = 0.08
     camera.far = 320.0
-    camera.look_at(Vector3(0, 1.1, 0), Vector3.UP)
     camera.current = true
-    camera_pivot.add_child(camera)
+    camera_arm.add_child(camera)
 
 
 func _surface_material(base_color: Color, roughness_value: float, noise_frequency: float, bump_amount: float) -> StandardMaterial3D:
