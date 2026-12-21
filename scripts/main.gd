@@ -47,7 +47,6 @@ func _ready() -> void:
 func _process(delta: float) -> void:
     fire_wait = maxf(0.0, fire_wait - delta)
     if camera_pivot:
-        camera_pivot.rotation.y = camera_pivot.rotation.y
     job_cooldown = maxf(0.0, job_cooldown - delta)
     _update_pedestrians(delta)
     _find_nearest_job()
@@ -683,7 +682,7 @@ func _build_crosswalks() -> void:
         _make_box(self, Vector3(offset, 0.055, 10.0), Vector3(1.15, 0.035, 3.8), Color(0.88, 0.87, 0.80), false, "CrosswalkStripe")
         _make_box(self, Vector3(10.0, 0.055, offset), Vector3(3.8, 0.035, 1.15), Color(0.88, 0.87, 0.80), false, "CrosswalkStripe")
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         if event.pressed and event.position.x > get_viewport().get_visible_rect().size.x * 0.42:
             look_finger = event.index
