@@ -55,7 +55,7 @@ func _process(delta: float) -> void:
     save_timer += delta
     if save_timer >= save_interval:
         save_timer = 0.0
-        _save_game()
+        _save_game(false)
     if camera_pivot:
     job_cooldown = maxf(0.0, job_cooldown - delta)
     _update_pedestrians(delta)
@@ -182,6 +182,7 @@ func _build_world() -> void:
     _build_storefronts()
     _build_crosswalks()
     _build_job_sites()
+    _build_bank()
     _spawn_pedestrians()
     _make_box(self, Vector3(-48, 0.03, 48), Vector3(24, 0.12, 24), Color(0.17, 0.42, 0.19), false, "Park")
     for index in range(12):
@@ -303,6 +304,7 @@ func _build_car() -> void:
     car.name = "RedCar"
     car_position = saved_car_position
     car.position = car_position
+    car.rotation.y = car_yaw
     add_child(car)
     var imported_car := _spawn_asset(car, "res://assets/models/car.glb", Vector3.ZERO, Vector3(1.8, 1.8, 1.8))
     if imported_car == null:
@@ -387,6 +389,7 @@ func _build_hud() -> void:
     _add_action_button(root, "CAR", Vector2(-96, -42), Callable(self, "_toggle_car"))
     _add_action_button(root, "WORK", Vector2(-96, -314), Callable(self, "_do_job"))
     _add_action_button(root, "SAVE", Vector2(-96, -382), Callable(self, "_save_game"))
+    _add_action_button(root, "BANK", Vector2(-96, -450), Callable(self, "_use_bank"))
     prompt_label = Label.new()
     prompt_label.anchor_left = 0.5
     prompt_label.anchor_right = 0.5
@@ -729,7 +732,7 @@ func _load_game() -> void:
     car_yaw = float(config.get_value("vehicle", "yaw", car_yaw))
     job_cooldown = maxf(0.0, float(config.get_value("player", "job_cooldown", 0.0)))
 
-func _save_game() -> void:
+func _save_game(show_feedback: bool = true) -> void:
     var config := ConfigFile.new()
     config.set_value("player", "cash", cash)
     config.set_value("player", "bank_balance", bank_balance)
@@ -747,11 +750,52 @@ func _save_game() -> void:
     config.set_value("vehicle", "z", car_position.z)
     config.set_value("vehicle", "yaw", car_yaw)
     var error := config.save("user://carolina_cowboys_save.cfg")
-    if error == OK:
-        _status("Game saved")
-    else:
-        _status("Save failed: %s" % error)
+    if show_feedback:
+        if error == OK:
+            _status("Game saved")
+        else:
+            _status("Save failed: %s" % error)
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
-        _save_game()
+        _save_game(false)
+
+
+func _build_bank() -> void:
+    var bank_position := Vector3(0, 0, 34)
+    _make_box(self, bank_position + Vector3(0, 3.0, 0), Vector3(16, 6, 11), Color(0.24, 0.28, 0.34), true, "CarolinaBank")
+    _make_box(self, bank_position + Vector3(0, 5.2, -5.62), Vector3(16.2, 1.0, 0.22), Color(0.78, 0.68, 0.42), false, "BankSign")
+    var sign := Label3D.new()
+    sign.text = "CAROLINA COMMUNITY BANK"
+    sign.position = bank_position + Vector3(0, 5.15, -5.8)
+    sign.font_size = 42
+    sign.pixel_size = 0.012
+    sign.modulate = Color(1.0, 0.91, 0.68)
+    add_child(sign)
+    _make_box(self, bank_position + Vector3(-4.0, 1.2, -5.75), Vector3(1.4, 2.4, 0.18), Color(0.12, 0.18, 0.22), false, "BankDoor")
+    _make_box(self, bank_position + Vector3(4.0, 1.7, -5.75), Vector3(2.0, 2.8, 0.18), Color(0.18, 0.42, 0.50), false, "BankWindow")
+    _make_box(self, bank_position + Vector3(6.0, 1.4, -6.3), Vector3(1.1, 1.8, 0.8), Color(0.12, 0.17, 0.20), true, "ATM")
+    var atm_label := Label3D.new()
+    atm_label.text = "ATM"
+    atm_label.position = bank_position + Vector3(6.0, 2.7, -6.4)
+    atm_label.font_size = 34
+    atm_label.pixel_size = 0.012
+    atm_label.modulate = Color(0.5, 0.95, 0.85)
+    add_child(atm_label)
+
+func _use_bank() -> void:
+    if in_car or player.global_position.distance_to(Vector3(0, 0, 34)) > 12.0:
+        _status("Go to Carolina Community Bank to use the ATM")
+        return
+    if cash > 0:
+        bank_balance += cash
+        _status("Deposited $%d into your bank" % cash)
+        cash = 0
+    elif bank_balance > 0:
+        var withdrawal := mini(bank_balance, 500)
+        bank_balance -= withdrawal
+        cash += withdrawal
+        _status("Withdrew $%d from your bank" % withdrawal)
+    else:
+        _status("Your bank account is empty")
+    _save_game(false)
