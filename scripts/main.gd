@@ -117,6 +117,20 @@ var needs_tick := 0.0
 var asphalt_material: StandardMaterial3D
 var sidewalk_material: StandardMaterial3D
 var ground_material: StandardMaterial3D
+var remote_asset_scenes: Dictionary = {}
+var remote_asset_requests: Dictionary = {}
+var city_building_specs: Array[Dictionary] = []
+var city_building_roots: Array[Node3D] = []
+var remote_city_roots: Array[Node3D] = []
+var player_animation_player: AnimationPlayer
+var player_visual: Node3D
+var city_asset_urls: Dictionary = {
+    "city_building": "https://cdn.mint.gg/owned-artifacts/45dece1a5ddba598c2d931ff6c5715c9efe5457bd4642381aed5af4e02e15aed",
+    "realistic_house": "https://cdn.mint.gg/owned-artifacts/b9e2049efd24e067cfa7aaedee54a0114889d118a834a927ffc0eca300619b9b",
+    "red_brick_cottage": "https://cdn.mint.gg/owned-artifacts/aba7770e67f06ad3f5ab0d4338f9be82738056b8de7718921a7cd61654feb026",
+    "pedestrian_male": "https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb",
+    "pedestrian_female": "https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb"
+}
 
 func _ready() -> void:
     _load_game()
@@ -125,6 +139,7 @@ func _ready() -> void:
     _build_player()
     _build_car()
     _build_hud()
+    _start_remote_asset_pipeline()
     _status("Welcome back to the city")
 
 func _process(delta: float) -> void:
@@ -259,13 +274,31 @@ func _build_world() -> void:
             var height := rng.randf_range(9.0, 38.0)
             var width := rng.randf_range(11.0, 18.0)
             var depth := rng.randf_range(11.0, 18.0)
-            var position: Vector3 = Vector3(x + rng.randf_range(-3.0, 3.0), height * 0.5, z + rng.randf_range(-3.0, 3.0))
+            var lot_position: Vector3 = Vector3(x + rng.randf_range(-3.0, 3.0), 0.0, z + rng.randf_range(-3.0, 3.0))
+            var yaw: float = rng.randf_range(-0.12, 0.12)
+            var building_root := Node3D.new()
+            building_root.name = "CityBuilding_%d_%d" % [x, z]
+            building_root.position = lot_position
+            add_child(building_root)
+            city_building_roots.append(building_root)
             var building_path := "res://assets/models/b_small.glb" if height < 18.0 else ("res://assets/models/b_large.glb" if height > 28.0 else "res://assets/models/b_medium.glb")
-            var imported_building := _spawn_asset(self, building_path, Vector3(position.x, 0.0, position.z), Vector3.ONE, rng.randf_range(-0.12, 0.12))
+            var imported_building := _spawn_asset(building_root, building_path, Vector3.ZERO, Vector3.ONE, yaw)
             if imported_building == null:
-                _make_box(self, position, Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
+                _make_box(building_root, Vector3(0, height * 0.5, 0), Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
                 for floor_index in range(1, int(height / 3.2)):
-                    _make_box(self, position + Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.075, 0.15, 0.19), false, "Windows")
+                    _make_box(building_root, Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.075, 0.15, 0.19), false, "Windows")
+            var building_kind := "red_brick_cottage" if height < 17.0 else ("city_building" if height > 27.0 else "realistic_house")
+            var model_scale := 5.4 if building_kind == "red_brick_cottage" else (8.0 if building_kind == "city_building" else 6.2)
+            model_scale *= rng.randf_range(0.92, 1.10)
+            city_building_specs.append({
+                "position": lot_position,
+                "yaw": yaw,
+                "kind": building_kind,
+                "scale": model_scale,
+                "width": width,
+                "depth": depth,
+                "height": height
+            })
 
     _spawn_asset(self, "res://assets/models/gas_station.glb", Vector3(48, 0, -48), Vector3(5.0, 5.0, 5.0))
     _spawn_asset(self, "res://assets/models/taxi.glb", Vector3(-8, 0, -5), Vector3(1.8, 1.8, 1.8), PI)
@@ -296,7 +329,7 @@ func _build_player() -> void:
     player.position = saved_player_position
     add_child(player)
 
-    # Rounded character silhouette while we replace the prototype with a full rigged asset.
+    # Temporary fallback remains visible until the cached/downloaded rigged model is ready.
     _make_capsule_part(player, Vector3(0, 1.18, 0), 0.36, 1.02, Color(0.10, 0.16, 0.25), "Jacket")
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
@@ -582,6 +615,7 @@ func _move_player(delta: float) -> void:
     player.move_and_slide()
     if direction.length() > 0.08:
         player.rotation.y = lerp_angle(player.rotation.y, atan2(-direction.x, -direction.z), delta * 10.0)
+        _set_character_animation(player_animation_player, "run" if running else "walk")
         walk_cycle += delta * (13.0 if running else 8.0)
         if player_left_leg:
             player_left_leg.position.z = sin(walk_cycle) * 0.16
@@ -589,6 +623,7 @@ func _move_player(delta: float) -> void:
             player_left_arm.position.z = sin(walk_cycle + PI) * 0.12
             player_right_arm.position.z = sin(walk_cycle) * 0.12
     else:
+        _set_character_animation(player_animation_player, "idle")
         walk_cycle = 0.0
         if player_left_leg:
             player_left_leg.position.z = 0.0
@@ -898,7 +933,7 @@ func _spawn_pedestrians() -> void:
         head.material_override = skin
         npc.add_child(head)
         var target: Vector3 = starts[(i + 2) % starts.size()]
-        npcs.append({"node": npc, "body": body, "target": target, "speed": 1.0 + float(i % 3) * 0.25, "health": 100.0})
+        npcs.append({"node": npc, "body": body, "head": head, "target": target, "speed": 1.0 + float(i % 3) * 0.25, "health": 100.0, "animation_player": null, "visual": null})
 
 func _update_pedestrians(delta: float) -> void:
     for i in range(npcs.size()):
@@ -917,6 +952,199 @@ func _update_pedestrians(delta: float) -> void:
             var step: Vector3 = direction.normalized()
             npc.position += step * float(data["speed"]) * delta
             npc.rotation.y = atan2(-step.x, -step.z)
+            var npc_animation: AnimationPlayer = data.get("animation_player") as AnimationPlayer
+            _set_character_animation(npc_animation, "walk")
+
+
+func _start_remote_asset_pipeline() -> void:
+    var cache_directory := ProjectSettings.globalize_path("user://carolina_assets")
+    DirAccess.make_dir_recursive_absolute(cache_directory)
+    for asset_key in city_asset_urls.keys():
+        _load_remote_asset(str(asset_key), str(city_asset_urls[asset_key]))
+
+func _load_remote_asset(asset_key: String, url: String) -> void:
+    var cache_path := "user://carolina_assets/%s.glb" % asset_key
+    if FileAccess.file_exists(cache_path):
+        var cached_file := FileAccess.open(cache_path, FileAccess.READ)
+        if cached_file:
+            var cached_bytes: PackedByteArray = cached_file.get_buffer(cached_file.get_length())
+            cached_file.close()
+            if _register_remote_asset(asset_key, cached_bytes):
+                return
+    var request_node := HTTPRequest.new()
+    request_node.name = "AssetRequest_%s" % asset_key
+    request_node.timeout = 30.0
+    request_node.max_redirects = 8
+    add_child(request_node)
+    request_node.request_completed.connect(_on_remote_asset_downloaded.bind(asset_key, cache_path, request_node))
+    remote_asset_requests[asset_key] = request_node
+    var request_error: Error = request_node.request(url)
+    if request_error != OK:
+        push_warning("Could not start asset download for %s: %s" % [asset_key, request_error])
+        remote_asset_requests.erase(asset_key)
+        request_node.queue_free()
+
+func _on_remote_asset_downloaded(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, asset_key: String, cache_path: String, request_node: HTTPRequest) -> void:
+    remote_asset_requests.erase(asset_key)
+    if is_instance_valid(request_node):
+        request_node.queue_free()
+    if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or body.size() < 16:
+        push_warning("Remote asset %s did not download (HTTP %d, result %d)." % [asset_key, response_code, result])
+        return
+    if body.slice(0, 4).get_string_from_ascii() != "glTF":
+        push_warning("Remote asset %s was not a GLB file." % asset_key)
+        return
+    var cache_file := FileAccess.open(cache_path, FileAccess.WRITE)
+    if cache_file:
+        cache_file.store_buffer(body)
+        cache_file.close()
+    _register_remote_asset(asset_key, body)
+
+func _register_remote_asset(asset_key: String, bytes: PackedByteArray) -> bool:
+    if bytes.size() < 16 or bytes.slice(0, 4).get_string_from_ascii() != "glTF":
+        return false
+    var document := GLTFDocument.new()
+    var state := GLTFState.new()
+    var parse_error: Error = document.append_from_buffer(bytes, "", state)
+    if parse_error != OK:
+        push_warning("Could not import GLB %s: %s" % [asset_key, parse_error])
+        return false
+    var generated_scene := document.generate_scene(state)
+    if generated_scene == null:
+        push_warning("GLB %s did not generate a scene." % asset_key)
+        return false
+    var packed_scene := PackedScene.new()
+    var pack_error: Error = packed_scene.pack(generated_scene)
+    generated_scene.free()
+    if pack_error != OK:
+        push_warning("Could not pack GLB %s: %s" % [asset_key, pack_error])
+        return false
+    remote_asset_scenes[asset_key] = packed_scene
+    if asset_key in ["city_building", "realistic_house", "red_brick_cottage"]:
+        _replace_city_buildings()
+    elif asset_key.begins_with("pedestrian_"):
+        _apply_realistic_characters()
+    return true
+
+func _replace_city_buildings() -> void:
+    if city_building_specs.is_empty():
+        return
+    for old_root in city_building_roots:
+        if is_instance_valid(old_root):
+            old_root.queue_free()
+    city_building_roots.clear()
+    for old_root in remote_city_roots:
+        if is_instance_valid(old_root):
+            old_root.queue_free()
+    remote_city_roots.clear()
+    for spec in city_building_specs:
+        var kind: String = str(spec["kind"])
+        if not remote_asset_scenes.has(kind):
+            if remote_asset_scenes.has("city_building"):
+                kind = "city_building"
+            elif remote_asset_scenes.has("realistic_house"):
+                kind = "realistic_house"
+            elif remote_asset_scenes.has("red_brick_cottage"):
+                kind = "red_brick_cottage"
+            else:
+                continue
+        var packed: PackedScene = remote_asset_scenes[kind]
+        var model := packed.instantiate() as Node3D
+        if model == null:
+            continue
+        var model_scale: float = float(spec["scale"])
+        var model_height: float = 1.88 * model_scale
+        if kind == "realistic_house":
+            model_height = 1.89 * model_scale
+        elif kind == "red_brick_cottage":
+            model_height = 1.90 * model_scale
+        var root := StaticBody3D.new()
+        root.name = "Realistic_" + kind
+        var lot_position: Vector3 = spec["position"]
+        root.position = lot_position + Vector3(0, model_height * 0.5, 0)
+        root.rotation.y = float(spec["yaw"])
+        add_child(root)
+        model.scale = Vector3.ONE * model_scale
+        root.add_child(model)
+        var collision := CollisionShape3D.new()
+        var collision_shape := BoxShape3D.new()
+        collision_shape.size = Vector3(float(spec["width"]), model_height, float(spec["depth"]))
+        collision.shape = collision_shape
+        root.add_child(collision)
+        remote_city_roots.append(root)
+
+func _apply_realistic_characters() -> void:
+    if is_instance_valid(player) and remote_asset_scenes.has("pedestrian_male") and player_visual == null:
+        for child in player.get_children():
+            if child is MeshInstance3D:
+                child.queue_free()
+        player_left_leg = null
+        player_right_leg = null
+        player_left_arm = null
+        player_right_arm = null
+        var player_scene: PackedScene = remote_asset_scenes["pedestrian_male"]
+        player_visual = player_scene.instantiate() as Node3D
+        if player_visual:
+            player_visual.name = "RealisticPlayerCharacter"
+            player.add_child(player_visual)
+            player_animation_player = _find_animation_player(player_visual)
+            _set_character_animation(player_animation_player, "idle")
+    for index in range(npcs.size()):
+        var data: Dictionary = npcs[index]
+        if data.get("visual") != null:
+            continue
+        var asset_key := "pedestrian_female" if index % 2 == 1 else "pedestrian_male"
+        if not remote_asset_scenes.has(asset_key):
+            asset_key = "pedestrian_male" if remote_asset_scenes.has("pedestrian_male") else "pedestrian_female"
+        if not remote_asset_scenes.has(asset_key):
+            continue
+        var npc_node: Node3D = data["node"]
+        if not is_instance_valid(npc_node):
+            continue
+        var npc_scene: PackedScene = remote_asset_scenes[asset_key]
+        var npc_visual := npc_scene.instantiate() as Node3D
+        if npc_visual == null:
+            continue
+        npc_visual.name = "RealisticPedestrian"
+        npc_node.add_child(npc_visual)
+        var body_mesh: MeshInstance3D = data["body"]
+        var head_mesh: MeshInstance3D = data["head"]
+        if is_instance_valid(body_mesh):
+            body_mesh.visible = false
+        if is_instance_valid(head_mesh):
+            head_mesh.visible = false
+        data["visual"] = npc_visual
+        data["animation_player"] = _find_animation_player(npc_visual)
+        npcs[index] = data
+
+func _find_animation_player(root: Node) -> AnimationPlayer:
+    for child in root.get_children():
+        if child is AnimationPlayer:
+            return child as AnimationPlayer
+        var nested := _find_animation_player(child)
+        if nested:
+            return nested
+    return null
+
+func _set_character_animation(animation_player: AnimationPlayer, requested: String) -> void:
+    if not is_instance_valid(animation_player):
+        return
+    for animation_name in animation_player.get_animation_list():
+        var lowered: String = animation_name.to_lower()
+        if requested == "idle" and lowered.contains("idle"):
+            if animation_player.current_animation != animation_name:
+                animation_player.play(animation_name)
+            return
+        if requested == "walk" and lowered.contains("walk"):
+            if animation_player.current_animation != animation_name:
+                animation_player.play(animation_name)
+            return
+        if requested == "run" and lowered.contains("run"):
+            if animation_player.current_animation != animation_name:
+                animation_player.play(animation_name)
+            return
+    if requested == "idle" and animation_player.is_playing():
+        animation_player.stop()
 
 func _build_police() -> void:
     police_officer = Node3D.new()
