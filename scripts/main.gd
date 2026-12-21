@@ -26,6 +26,11 @@ var job_sites: Array[Dictionary] = []
 var job_cooldown := 0.0
 var nearby_job := -1
 var prompt_label: Label
+var player_left_leg: MeshInstance3D
+var player_right_leg: MeshInstance3D
+var player_left_arm: MeshInstance3D
+var player_right_arm: MeshInstance3D
+var walk_cycle := 0.0
 
 func _ready() -> void:
     _setup_input()
@@ -128,16 +133,30 @@ func _build_player() -> void:
     player.position = Vector3(0, 1.0, 5.0)
     add_child(player)
 
-    # Visible low-poly human character — not a capsule placeholder.
-    _make_character_part(player, Vector3(0, 1.18, 0), Vector3(0.72, 0.92, 0.38), Color(0.10, 0.16, 0.25), "Jacket")
-    _make_character_part(player, Vector3(0, 1.82, 0), Vector3(0.42, 0.48, 0.42), Color(0.55, 0.34, 0.23), "Head")
-    _make_character_part(player, Vector3(0, 2.04, 0), Vector3(0.46, 0.18, 0.46), Color(0.08, 0.07, 0.06), "Hair")
-    _make_character_part(player, Vector3(-0.48, 1.18, 0), Vector3(0.22, 0.82, 0.24), Color(0.55, 0.34, 0.23), "LeftArm")
-    _make_character_part(player, Vector3(0.48, 1.18, 0), Vector3(0.22, 0.82, 0.24), Color(0.55, 0.34, 0.23), "RightArm")
-    _make_character_part(player, Vector3(-0.19, 0.48, 0), Vector3(0.27, 0.86, 0.30), Color(0.12, 0.13, 0.16), "LeftLeg")
-    _make_character_part(player, Vector3(0.19, 0.48, 0), Vector3(0.27, 0.86, 0.30), Color(0.12, 0.13, 0.16), "RightLeg")
-    _make_character_part(player, Vector3(-0.19, 0.08, -0.08), Vector3(0.31, 0.16, 0.48), Color(0.035, 0.035, 0.04), "LeftShoe")
-    _make_character_part(player, Vector3(0.19, 0.08, -0.08), Vector3(0.31, 0.16, 0.48), Color(0.035, 0.035, 0.04), "RightShoe")
+    # Rounded character silhouette while we replace the prototype with a full rigged asset.
+    _make_capsule_part(player, Vector3(0, 1.18, 0), 0.36, 1.02, Color(0.10, 0.16, 0.25), "Jacket")
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.235
+    head_mesh.height = 0.47
+    head.mesh = head_mesh
+    head.position = Vector3(0, 1.88, 0)
+    head.material_override = _mat(Color(0.40, 0.25, 0.18), 0.82)
+    player.add_child(head)
+    var hair := MeshInstance3D.new()
+    var hair_mesh := SphereMesh.new()
+    hair_mesh.radius = 0.245
+    hair_mesh.height = 0.26
+    hair.mesh = hair_mesh
+    hair.position = Vector3(0, 2.04, 0.025)
+    hair.material_override = _mat(Color(0.035, 0.027, 0.022), 0.95)
+    player.add_child(hair)
+    player_left_arm = _make_capsule_part(player, Vector3(-0.43, 1.18, 0), 0.115, 0.78, Color(0.40, 0.25, 0.18), "LeftArm")
+    player_right_arm = _make_capsule_part(player, Vector3(0.43, 1.18, 0), 0.115, 0.78, Color(0.40, 0.25, 0.18), "RightArm")
+    player_left_leg = _make_capsule_part(player, Vector3(-0.18, 0.48, 0), 0.145, 0.82, Color(0.09, 0.10, 0.13), "LeftLeg")
+    player_right_leg = _make_capsule_part(player, Vector3(0.18, 0.48, 0), 0.145, 0.82, Color(0.09, 0.10, 0.13), "RightLeg")
+    _make_character_part(player, Vector3(-0.18, 0.08, -0.08), Vector3(0.30, 0.15, 0.46), Color(0.025, 0.025, 0.03), "LeftShoe")
+    _make_character_part(player, Vector3(0.18, 0.08, -0.08), Vector3(0.30, 0.15, 0.46), Color(0.025, 0.025, 0.03), "RightShoe")
 
     var collision := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
@@ -155,6 +174,25 @@ func _build_player() -> void:
     camera.look_at(Vector3(0, 1.1, 0), Vector3.UP)
     camera.current = true
     camera_pivot.add_child(camera)
+
+
+func _mat(color: Color, roughness_value: float) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = roughness_value
+    return material
+
+func _make_capsule_part(parent: Node3D, position: Vector3, radius: float, height: float, color: Color, part_name: String) -> MeshInstance3D:
+    var part := MeshInstance3D.new()
+    part.name = part_name
+    var mesh := CapsuleMesh.new()
+    mesh.radius = radius
+    mesh.height = height
+    part.mesh = mesh
+    part.position = position
+    part.material_override = _mat(color, 0.78)
+    parent.add_child(part)
+    return part
 
 func _make_character_part(parent: Node3D, position: Vector3, size: Vector3, color: Color, part_name: String) -> void:
     var part := MeshInstance3D.new()
@@ -298,6 +336,21 @@ func _move_player(delta: float) -> void:
     else:
         player.velocity.y = 0.0
     player.move_and_slide()
+    if direction.length() > 0.08:
+        player.rotation.y = lerp_angle(player.rotation.y, atan2(-direction.x, -direction.z), delta * 10.0)
+        walk_cycle += delta * (13.0 if running else 8.0)
+        if player_left_leg:
+            player_left_leg.position.z = sin(walk_cycle) * 0.16
+            player_right_leg.position.z = sin(walk_cycle + PI) * 0.16
+            player_left_arm.position.z = sin(walk_cycle + PI) * 0.12
+            player_right_arm.position.z = sin(walk_cycle) * 0.12
+    else:
+        walk_cycle = 0.0
+        if player_left_leg:
+            player_left_leg.position.z = 0.0
+            player_right_leg.position.z = 0.0
+            player_left_arm.position.z = 0.0
+            player_right_arm.position.z = 0.0
 
 func _drive(delta: float) -> void:
     var throttle := float(Input.is_action_pressed("move_forward")) - float(Input.is_action_pressed("move_back"))
