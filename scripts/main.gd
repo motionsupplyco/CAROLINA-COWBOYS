@@ -1058,6 +1058,8 @@ func _update_needs(delta: float) -> void:
         if in_car:
             in_car = false
             car_speed = 0.0
+        player.visible = true
+        camera_pivot.position = Vector3(0.0, 1.32, 0.0)
         player.global_position = Vector3(0, 1.0, 28)
         player.velocity = Vector3.ZERO
         _status("You passed out — hospital fee $100")
