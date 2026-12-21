@@ -532,7 +532,7 @@ func _spawn_pedestrians() -> void:
         skin.albedo_color = skin_colors[i % skin_colors.size()]
         head.material_override = skin
         npc.add_child(head)
-        var target := starts[(i + 2) % starts.size()]
+        var target: Vector3 = starts[(i + 2) % starts.size()]
         npcs.append({"node": npc, "target": target, "speed": 1.0 + float(i % 3) * 0.25})
 
 func _update_pedestrians(delta: float) -> void:
