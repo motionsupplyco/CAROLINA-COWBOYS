@@ -110,9 +110,13 @@ func _build_world() -> void:
             var width := rng.randf_range(11.0, 18.0)
             var depth := rng.randf_range(11.0, 18.0)
             var position := Vector3(x + rng.randf_range(-3.0, 3.0), height * 0.5, z + rng.randf_range(-3.0, 3.0))
-            _make_box(self, position, Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
-            for floor_index in range(1, int(height / 3.2)):
-                _make_box(self, position + Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.24, 0.48, 0.58), false, "Windows")
+            var building_path := "res://assets/models/house.glb" if height < 18.0 else "res://assets/models/apartment_tower.glb"
+            var building_scale := rng.randf_range(5.0, 6.2)
+            var imported_building := _spawn_asset(self, building_path, Vector3(position.x, 0.0, position.z), Vector3.ONE * building_scale, rng.randf_range(-0.12, 0.12))
+            if imported_building == null:
+                _make_box(self, position, Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
+                for floor_index in range(1, int(height / 3.2)):
+                    _make_box(self, position + Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.24, 0.48, 0.58), false, "Windows")
 
     _build_storefronts()
     _build_crosswalks()
@@ -212,16 +216,33 @@ func _build_car() -> void:
     car.name = "RedCar"
     car.position = car_position
     add_child(car)
-    _make_box(car, Vector3(0, 0.45, 0), Vector3(2.2, 0.8, 4.1), Color(0.62, 0.08, 0.07), false, "CarBody")
-    _make_box(car, Vector3(0, 1.05, -0.15), Vector3(1.75, 0.75, 2.0), Color(0.12, 0.20, 0.25), false, "CarCab")
-    _make_box(car, Vector3(0, 1.48, -0.15), Vector3(1.72, 0.08, 1.9), Color(0.08, 0.13, 0.16), false, "Windshield")
-    _make_box(car, Vector3(-0.78, 1.04, -0.15), Vector3(0.06, 0.55, 1.7), Color(0.12, 0.22, 0.27), false, "LeftWindow")
-    _make_box(car, Vector3(0.78, 1.04, -0.15), Vector3(0.06, 0.55, 1.7), Color(0.12, 0.22, 0.27), false, "RightWindow")
-    for side in [-1.0, 1.0]:
-        for front_back in [-1.0, 1.0]:
-            _make_wheel(car, Vector3(side * 1.08, 0.30, front_back * 1.28))
-        _make_box(car, Vector3(side * 0.72, 0.48, -2.06), Vector3(0.38, 0.20, 0.08), Color(0.96, 0.88, 0.65), false, "Headlight")
-        _make_box(car, Vector3(side * 0.72, 0.50, 2.06), Vector3(0.38, 0.22, 0.08), Color(0.72, 0.035, 0.025), false, "TailLight")
+    var imported_car := _spawn_asset(car, "res://assets/models/car.glb", Vector3.ZERO, Vector3(1.8, 1.8, 1.8))
+    if imported_car == null:
+        _make_box(car, Vector3(0, 0.45, 0), Vector3(2.2, 0.8, 4.1), Color(0.62, 0.08, 0.07), false, "CarBody")
+        _make_box(car, Vector3(0, 1.05, -0.15), Vector3(1.75, 0.75, 2.0), Color(0.12, 0.20, 0.25), false, "CarCab")
+        _make_box(car, Vector3(0, 1.48, -0.15), Vector3(1.72, 0.08, 1.9), Color(0.08, 0.13, 0.16), false, "Windshield")
+        _make_box(car, Vector3(-0.78, 1.04, -0.15), Vector3(0.06, 0.55, 1.7), Color(0.12, 0.22, 0.27), false, "LeftWindow")
+        _make_box(car, Vector3(0.78, 1.04, -0.15), Vector3(0.06, 0.55, 1.7), Color(0.12, 0.22, 0.27), false, "RightWindow")
+        for side in [-1.0, 1.0]:
+            for front_back in [-1.0, 1.0]:
+                _make_wheel(car, Vector3(side * 1.08, 0.30, front_back * 1.28))
+            _make_box(car, Vector3(side * 0.72, 0.48, -2.06), Vector3(0.38, 0.20, 0.08), Color(0.96, 0.88, 0.65), false, "Headlight")
+            _make_box(car, Vector3(side * 0.72, 0.50, 2.06), Vector3(0.38, 0.22, 0.08), Color(0.72, 0.035, 0.025), false, "TailLight")
+
+func _spawn_asset(parent: Node3D, asset_path: String, asset_position: Vector3, asset_scale: Vector3, yaw: float = 0.0) -> Node3D:
+    if not ResourceLoader.exists(asset_path):
+        return null
+    var packed := load(asset_path) as PackedScene
+    if packed == null:
+        return null
+    var instance := packed.instantiate() as Node3D
+    if instance == null:
+        return null
+    instance.position = asset_position
+    instance.scale = asset_scale
+    instance.rotation.y = yaw
+    parent.add_child(instance)
+    return instance
 
 
 func _make_wheel(parent: Node3D, wheel_position: Vector3) -> void:
@@ -559,13 +580,15 @@ func _build_storefronts() -> void:
     for shop in shops:
         var p: Vector3 = shop["p"]
         var accent: Color = shop["color"]
-        _make_box(self, p + Vector3(0, 2.2, 0), Vector3(11.0, 4.4, 8.0), Color(0.30, 0.31, 0.32), true, "StoreBuilding")
-        _make_box(self, p + Vector3(0, 1.55, -4.06), Vector3(8.2, 2.1, 0.10), Color(0.10, 0.19, 0.23), false, "StoreGlass")
-        _make_box(self, p + Vector3(0, 3.25, -4.12), Vector3(8.7, 0.72, 0.18), accent, false, "StoreSign")
-        _make_box(self, p + Vector3(-4.45, 1.65, -4.12), Vector3(0.12, 2.5, 0.16), Color(0.76, 0.72, 0.62), false, "StoreFrame")
-        _make_box(self, p + Vector3(4.45, 1.65, -4.12), Vector3(0.12, 2.5, 0.16), Color(0.76, 0.72, 0.62), false, "StoreFrame")
-        _make_box(self, p + Vector3(2.75, 1.25, -4.2), Vector3(1.15, 2.1, 0.20), Color(0.20, 0.24, 0.25), false, "StoreDoor")
-        _make_box(self, p + Vector3(0, 0.12, -5.3), Vector3(12.0, 0.22, 2.0), Color(0.48, 0.47, 0.43), false, "StoreEntry")
+        var imported_shop := _spawn_asset(self, "res://assets/models/corner_shop.glb", p, Vector3(4.5, 4.5, 4.5))
+        if imported_shop == null:
+            _make_box(self, p + Vector3(0, 2.2, 0), Vector3(11.0, 4.4, 8.0), Color(0.30, 0.31, 0.32), true, "StoreBuilding")
+            _make_box(self, p + Vector3(0, 1.55, -4.06), Vector3(8.2, 2.1, 0.10), Color(0.10, 0.19, 0.23), false, "StoreGlass")
+            _make_box(self, p + Vector3(0, 3.25, -4.12), Vector3(8.7, 0.72, 0.18), accent, false, "StoreSign")
+            _make_box(self, p + Vector3(-4.45, 1.65, -4.12), Vector3(0.12, 2.5, 0.16), Color(0.76, 0.72, 0.62), false, "StoreFrame")
+            _make_box(self, p + Vector3(4.45, 1.65, -4.12), Vector3(0.12, 2.5, 0.16), Color(0.76, 0.72, 0.62), false, "StoreFrame")
+            _make_box(self, p + Vector3(2.75, 1.25, -4.2), Vector3(1.15, 2.1, 0.20), Color(0.20, 0.24, 0.25), false, "StoreDoor")
+            _make_box(self, p + Vector3(0, 0.12, -5.3), Vector3(12.0, 0.22, 2.0), Color(0.48, 0.47, 0.43), false, "StoreEntry")
         var label := Label3D.new()
         label.text = str(shop["name"])
         label.position = p + Vector3(0, 3.23, -4.25)
