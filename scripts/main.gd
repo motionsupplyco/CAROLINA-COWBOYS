@@ -821,6 +821,8 @@ func _start_new_game() -> void:
     business_income_timer = 0.0
     if is_instance_valid(player):
         player.global_position = saved_player_position
+        player.velocity = Vector3.ZERO
+        player.rotation.y = 0.0
     _begin_game()
 
 
