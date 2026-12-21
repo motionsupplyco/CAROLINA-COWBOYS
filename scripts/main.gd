@@ -728,6 +728,7 @@ func _refresh_character_preview() -> void:
     preview_model.name = "SelectedCharacterPreview"
     preview_model.rotation.y = PI
     character_preview_root.add_child(preview_model)
+    _fit_character_model(preview_model, 1.86)
     character_preview_animation = _find_animation_player(preview_model)
     _set_character_animation(character_preview_animation, "idle")
 
@@ -751,6 +752,7 @@ func _refresh_player_character() -> void:
         return
     player_visual.name = "SelectedPlayerCharacter"
     player.add_child(player_visual)
+    _fit_character_model(player_visual, 1.88)
     player_animation_player = _find_animation_player(player_visual)
     _set_character_animation(player_animation_player, "idle")
     _refresh_character_preview()
@@ -1367,6 +1369,7 @@ func _apply_realistic_characters() -> void:
             continue
         npc_visual.name = "RealisticPedestrian"
         npc_node.add_child(npc_visual)
+        _fit_character_model(npc_visual, 1.82)
         var body_mesh: MeshInstance3D = data["body"]
         var head_mesh: MeshInstance3D = data["head"]
         if is_instance_valid(body_mesh):
@@ -1382,6 +1385,44 @@ func _assign_scene_owner(node: Node, scene_root: Node) -> void:
     for child in node.get_children():
         child.owner = scene_root
         _assign_scene_owner(child, scene_root)
+
+func _fit_character_model(model: Node3D, target_height: float) -> void:
+    if not is_instance_valid(model) or target_height <= 0.0:
+        return
+    var combined_bounds := AABB()
+    var has_bounds := false
+    var inverse_root := model.global_transform.affine_inverse()
+    var mesh_nodes: Array[MeshInstance3D] = []
+    _collect_character_meshes(model, mesh_nodes)
+    for mesh_node in mesh_nodes:
+        if mesh_node.mesh == null:
+            continue
+        var relative_transform: Transform3D = inverse_root * mesh_node.global_transform
+        var mesh_bounds: AABB = mesh_node.get_aabb().transformed(relative_transform)
+        if not has_bounds:
+            combined_bounds = mesh_bounds
+            has_bounds = true
+        else:
+            combined_bounds = combined_bounds.merge(mesh_bounds)
+    if not has_bounds or combined_bounds.size.y <= 0.001:
+        push_warning("Character model has no usable mesh bounds: %s" % model.name)
+        return
+    var uniform_scale: float = target_height / combined_bounds.size.y
+    var bounds_center: Vector3 = combined_bounds.position + combined_bounds.size * 0.5
+    model.scale = Vector3.ONE * uniform_scale
+    model.position = Vector3(
+        -bounds_center.x * uniform_scale,
+        -combined_bounds.position.y * uniform_scale,
+        -bounds_center.z * uniform_scale
+    )
+
+
+func _collect_character_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
+    for child in node.get_children():
+        if child is MeshInstance3D:
+            output.append(child as MeshInstance3D)
+        _collect_character_meshes(child, output)
+
 
 func _find_animation_player(root: Node) -> AnimationPlayer:
     for child in root.get_children():
