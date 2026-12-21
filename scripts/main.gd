@@ -1091,16 +1091,18 @@ func _apply_realistic_characters() -> void:
             _set_character_animation(player_animation_player, "idle")
     for index in range(npcs.size()):
         var data: Dictionary = npcs[index]
-        if data.get("visual") != null:
-            continue
-        var asset_key := "pedestrian_female" if index % 2 == 1 else "pedestrian_male"
+        var preferred_key := "pedestrian_female" if index % 2 == 1 else "pedestrian_male"
+        var asset_key := preferred_key
         if not remote_asset_scenes.has(asset_key):
             asset_key = "pedestrian_male" if remote_asset_scenes.has("pedestrian_male") else "pedestrian_female"
-        if not remote_asset_scenes.has(asset_key):
+        if not remote_asset_scenes.has(asset_key) or str(data.get("asset_key", "")) == asset_key:
             continue
         var npc_node: Node3D = data["node"]
         if not is_instance_valid(npc_node):
             continue
+        var previous_visual: Node3D = data.get("visual") as Node3D
+        if is_instance_valid(previous_visual):
+            previous_visual.queue_free()
         var npc_scene: PackedScene = remote_asset_scenes[asset_key]
         var npc_visual := npc_scene.instantiate() as Node3D
         if npc_visual == null:
@@ -1114,6 +1116,7 @@ func _apply_realistic_characters() -> void:
         if is_instance_valid(head_mesh):
             head_mesh.visible = false
         data["visual"] = npc_visual
+        data["asset_key"] = asset_key
         data["animation_player"] = _find_animation_player(npc_visual)
         npcs[index] = data
 
