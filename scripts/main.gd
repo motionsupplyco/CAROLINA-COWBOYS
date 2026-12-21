@@ -1,0 +1,334 @@
+extends Node3D
+
+# CAROLINA COWBOYS — mobile-first Godot prototype.
+# The city is generated at runtime so the project needs no external assets.
+
+const GRAVITY := 22.0
+const WALK_SPEED := 7.0
+const RUN_SPEED := 11.0
+
+var player: CharacterBody3D
+var camera_pivot: Node3D
+var camera: Camera3D
+var car: Node3D
+var car_position := Vector3(7.0, 0.0, -5.0)
+var car_yaw := 0.0
+var car_speed := 0.0
+var in_car := false
+var running := false
+var cash := 500
+var look_finger := -1
+var previous_look := Vector2.ZERO
+var fire_wait := 0.0
+var status_label: Label
+
+func _ready() -> void:
+    _setup_input()
+    _build_world()
+    _build_player()
+    _build_car()
+    _build_hud()
+    _status("Welcome to the city")
+
+func _process(delta: float) -> void:
+    fire_wait = maxf(0.0, fire_wait - delta)
+    if camera_pivot:
+        camera_pivot.rotation.y = camera_pivot.rotation.y
+    if status_label:
+        status_label.text = "CAROLINA COWBOYS   |   $%d   |   %s" % [cash, "DRIVING" if in_car else "ON FOOT"]
+
+func _physics_process(delta: float) -> void:
+    if in_car:
+        _drive(delta)
+    else:
+        _move_player(delta)
+
+func _setup_input() -> void:
+    for action in ["move_forward", "move_back", "move_left", "move_right"]:
+        if not InputMap.has_action(action):
+            InputMap.add_action(action)
+
+func _build_world() -> void:
+    var environment_node := WorldEnvironment.new()
+    var environment := Environment.new()
+    environment.background_mode = Environment.BG_SKY
+    var sky := Sky.new()
+    sky.sky_material = ProceduralSkyMaterial.new()
+    environment.sky = sky
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    environment.ambient_light_color = Color(0.72, 0.78, 0.88)
+    environment.ambient_light_energy = 0.8
+    environment_node.environment = environment
+    add_child(environment_node)
+
+    _make_box(self, Vector3(0, -0.6, 0), Vector3(320, 1, 320), Color(0.20, 0.34, 0.20), true, "Ground")
+    _make_box(self, Vector3(0, -0.02, 0), Vector3(320, 0.12, 18), Color(0.075, 0.08, 0.09), false, "MainRoad")
+    _make_box(self, Vector3(0, -0.02, 0), Vector3(18, 0.12, 320), Color(0.075, 0.08, 0.09), false, "CrossRoad")
+
+    for x in range(-120, 121, 30):
+        if x != 0:
+            _make_box(self, Vector3(x, -0.02, 0), Vector3(10, 0.12, 320), Color(0.085, 0.09, 0.10), false, "Street")
+    for z in range(-120, 121, 30):
+        if z != 0:
+            _make_box(self, Vector3(0, -0.02, z), Vector3(320, 0.12, 10), Color(0.085, 0.09, 0.10), false, "Street")
+
+    for i in range(-140, 141, 12):
+        _make_box(self, Vector3(i, 0.05, 0), Vector3(5, 0.025, 0.22), Color(0.9, 0.82, 0.58), false, "LaneMark")
+        _make_box(self, Vector3(0, 0.05, i), Vector3(0.22, 0.025, 5), Color(0.9, 0.82, 0.58), false, "LaneMark")
+
+    var colors: Array[Color] = [
+        Color(0.36, 0.39, 0.43), Color(0.48, 0.43, 0.37),
+        Color(0.29, 0.34, 0.39), Color(0.55, 0.53, 0.47),
+        Color(0.34, 0.39, 0.36), Color(0.42, 0.37, 0.34)
+    ]
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 82731
+    for x in range(-120, 121, 30):
+        for z in range(-120, 121, 30):
+            if abs(x) < 20 or abs(z) < 20:
+                continue
+            var height := rng.randf_range(9.0, 38.0)
+            var width := rng.randf_range(11.0, 18.0)
+            var depth := rng.randf_range(11.0, 18.0)
+            var position := Vector3(x + rng.randf_range(-3.0, 3.0), height * 0.5, z + rng.randf_range(-3.0, 3.0))
+            _make_box(self, position, Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
+            for floor_index in range(1, int(height / 3.2)):
+                _make_box(self, position + Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.24, 0.48, 0.58), false, "Windows")
+
+    _make_box(self, Vector3(-48, 0.03, 48), Vector3(24, 0.12, 24), Color(0.17, 0.42, 0.19), false, "Park")
+    for index in range(12):
+        var tree_x := -58.0 + float(index % 4) * 6.0
+        var tree_z := 40.0 + float(index / 4) * 6.0
+        _make_tree(Vector3(tree_x, 0, tree_z))
+    for index in range(-120, 121, 30):
+        _make_lamp(Vector3(10.5, 0, index))
+        _make_lamp(Vector3(index, 0, -10.5))
+
+func _build_player() -> void:
+    player = CharacterBody3D.new()
+    player.name = "Player"
+    player.position = Vector3(4, 2, 8)
+    add_child(player)
+
+    var body_mesh := MeshInstance3D.new()
+    var capsule := CapsuleMesh.new()
+    capsule.radius = 0.48
+    capsule.height = 1.9
+    body_mesh.mesh = capsule
+    body_mesh.position.y = 0.95
+    var body_material := StandardMaterial3D.new()
+    body_material.albedo_color = Color(0.16, 0.20, 0.27)
+    body_mesh.material_override = body_material
+    player.add_child(body_mesh)
+
+    var collision := CollisionShape3D.new()
+    var capsule_shape := CapsuleShape3D.new()
+    capsule_shape.radius = 0.48
+    capsule_shape.height = 1.9
+    collision.shape = capsule_shape
+    collision.position.y = 0.95
+    player.add_child(collision)
+
+    camera_pivot = Node3D.new()
+    camera_pivot.position = Vector3(0, 1.55, 0)
+    player.add_child(camera_pivot)
+    camera = Camera3D.new()
+    camera.position = Vector3(0, 2.5, 6.5)
+    camera.rotation.x = -0.22
+    camera.current = true
+    camera_pivot.add_child(camera)
+
+func _build_car() -> void:
+    car = Node3D.new()
+    car.name = "RedCar"
+    car.position = car_position
+    add_child(car)
+    _make_box(car, Vector3(0, 0.45, 0), Vector3(2.2, 0.8, 4.1), Color(0.62, 0.08, 0.07), false, "CarBody")
+    _make_box(car, Vector3(0, 1.05, -0.15), Vector3(1.75, 0.75, 2.0), Color(0.12, 0.20, 0.25), false, "CarCab")
+    for side in [-1.0, 1.0]:
+        for front_back in [-1.0, 1.0]:
+            _make_box(car, Vector3(side * 1.05, 0.15, front_back * 1.25), Vector3(0.38, 0.65, 0.75), Color(0.025, 0.025, 0.028), false, "Wheel")
+
+func _build_hud() -> void:
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    var root := Control.new()
+    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(root)
+
+    status_label = Label.new()
+    status_label.position = Vector2(18, 14)
+    status_label.add_theme_font_size_override("font_size", 18)
+    status_label.add_theme_color_override("font_color", Color.WHITE)
+    root.add_child(status_label)
+
+    _add_hold_button(root, "▲", Vector2(92, -174), "move_forward")
+    _add_hold_button(root, "▼", Vector2(92, -48), "move_back")
+    _add_hold_button(root, "◀", Vector2(24, -111), "move_left")
+    _add_hold_button(root, "▶", Vector2(160, -111), "move_right")
+
+    _add_action_button(root, "JUMP", Vector2(-96, -110), Callable(self, "_jump"))
+    _add_action_button(root, "RUN", Vector2(-96, -178), Callable(self, "_toggle_run"))
+    _add_action_button(root, "FIRE", Vector2(-96, -246), Callable(self, "_fire"))
+    _add_action_button(root, "CAR", Vector2(-96, -42), Callable(self, "_toggle_car"))
+    _add_action_button(root, "+$50", Vector2(-96, -314), Callable(self, "_earn_cash"))
+
+func _add_hold_button(parent: Control, caption: String, offset: Vector2, action: String) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.size = Vector2(62, 62)
+    button.position = offset
+    button.anchor_top = 1.0
+    button.anchor_bottom = 1.0
+    button.add_theme_font_size_override("font_size", 23)
+    button.modulate = Color(1, 1, 1, 0.85)
+    button.button_down.connect(func(): Input.action_press(action))
+    button.button_up.connect(func(): Input.action_release(action))
+    parent.add_child(button)
+
+func _add_action_button(parent: Control, caption: String, offset: Vector2, callback: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.size = Vector2(78, 54)
+    button.position = offset
+    button.anchor_left = 1.0
+    button.anchor_right = 1.0
+    button.anchor_top = 1.0
+    button.anchor_bottom = 1.0
+    button.add_theme_font_size_override("font_size", 15)
+    button.modulate = Color(1, 1, 1, 0.9)
+    button.pressed.connect(callback)
+    parent.add_child(button)
+
+func _move_player(delta: float) -> void:
+    var input_vector := Vector2(
+        float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left")),
+        float(Input.is_action_pressed("move_back")) - float(Input.is_action_pressed("move_forward"))
+    )
+    if input_vector.length() > 1.0:
+        input_vector = input_vector.normalized()
+    var direction := camera_pivot.global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)
+    direction.y = 0
+    direction = direction.normalized()
+    var speed := RUN_SPEED if running else WALK_SPEED
+    player.velocity.x = direction.x * speed
+    player.velocity.z = direction.z * speed
+    if not player.is_on_floor():
+        player.velocity.y -= GRAVITY * delta
+    else:
+        player.velocity.y = 0.0
+    player.move_and_slide()
+
+func _drive(delta: float) -> void:
+    var throttle := float(Input.is_action_pressed("move_forward")) - float(Input.is_action_pressed("move_back"))
+    var steering := float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left"))
+    car_speed = move_toward(car_speed, throttle * 22.0, 18.0 * delta)
+    car_yaw -= steering * delta * clampf(absf(car_speed) / 8.0, 0.0, 1.0)
+    car.rotation.y = car_yaw
+    var forward := -car.global_transform.basis.z
+    car_position += forward * car_speed * delta
+    car.position = car_position
+    player.global_position = car_position + Vector3(0, 1.0, 0)
+    camera_pivot.global_position = player.global_position + Vector3(0, 0.55, 0)
+
+func _jump() -> void:
+    if not in_car and player.is_on_floor():
+        player.velocity.y = 8.5
+
+func _toggle_run() -> void:
+    running = not running
+    _status("Run " + ("on" if running else "off"))
+
+func _toggle_car() -> void:
+    if not in_car and player.global_position.distance_to(car_position) < 7.0:
+        in_car = true
+        car_speed = 0.0
+        _status("Driving — use the directional buttons")
+    elif in_car:
+        in_car = false
+        player.global_position = car_position + car.global_transform.basis.x * 2.5 + Vector3(0, 0.2, 0)
+        player.velocity = Vector3.ZERO
+        _status("Exited vehicle")
+    else:
+        _status("Walk closer to the red car")
+
+func _fire() -> void:
+    if fire_wait > 0.0:
+        return
+    fire_wait = 0.35
+    var ray_start := camera.global_position
+    var ray_end := ray_start + (-camera.global_transform.basis.z * 70.0)
+    var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if not hit.is_empty():
+        _make_box(self, hit.position, Vector3(0.18, 0.18, 0.18), Color(1.0, 0.65, 0.12), false, "ImpactMarker")
+    _status("Shot fired — combat is a prototype placeholder")
+
+func _earn_cash() -> void:
+    cash += 50
+    _status("Job payout +$50")
+
+func _status(message: String) -> void:
+    if status_label:
+        status_label.text = "CAROLINA COWBOYS   |   $%d   |   %s" % [cash, message]
+
+func _make_box(parent: Node, position: Vector3, size: Vector3, color: Color, solid: bool, object_name: String) -> MeshInstance3D:
+    var holder: Node3D
+    if solid:
+        holder = StaticBody3D.new()
+    else:
+        holder = Node3D.new()
+    holder.name = object_name
+    holder.position = position
+    parent.add_child(holder)
+
+    var mesh_instance := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = size
+    mesh_instance.mesh = box
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.82
+    mesh_instance.material_override = material
+    holder.add_child(mesh_instance)
+
+    if solid:
+        var collision := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+        shape.size = size
+        collision.shape = shape
+        holder.add_child(collision)
+    return mesh_instance
+
+func _make_tree(position: Vector3) -> void:
+    _make_box(self, position + Vector3(0, 1.5, 0), Vector3(0.45, 3.0, 0.45), Color(0.28, 0.17, 0.09), false, "TreeTrunk")
+    var crown_instance := MeshInstance3D.new()
+    var crown := SphereMesh.new()
+    crown.radius = 1.5
+    crown.height = 3.0
+    crown_instance.mesh = crown
+    crown_instance.position = position + Vector3(0, 3.4, 0)
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.12, 0.31, 0.13)
+    crown_instance.material_override = material
+    add_child(crown_instance)
+
+func _make_lamp(position: Vector3) -> void:
+    _make_box(self, position + Vector3(0, 3.2, 0), Vector3(0.18, 6.4, 0.18), Color(0.12, 0.13, 0.14), false, "LampPost")
+    _make_box(self, position + Vector3(0, 6.35, -0.6), Vector3(1.3, 0.18, 0.3), Color(0.95, 0.82, 0.53), false, "LampHead")
+
+func _input(event: InputEvent) -> void:
+    if event is InputEventScreenTouch:
+        if event.pressed and event.position.x > get_viewport().get_visible_rect().size.x * 0.42:
+            look_finger = event.index
+            previous_look = event.position
+        elif not event.pressed and event.index == look_finger:
+            look_finger = -1
+    elif event is InputEventScreenDrag and event.index == look_finger:
+        var movement: Vector2 = event.position - previous_look
+        previous_look = event.position
+        camera_pivot.rotation.y -= movement.x * 0.006
+        camera_pivot.rotation.x = clampf(camera_pivot.rotation.x - movement.y * 0.004, -0.85, 0.25)
+    elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+        camera_pivot.rotation.y -= event.relative.x * 0.006
+        camera_pivot.rotation.x = clampf(camera_pivot.rotation.x - event.relative.y * 0.004, -0.85, 0.25)
