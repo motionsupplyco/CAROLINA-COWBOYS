@@ -64,6 +64,10 @@ func _build_world() -> void:
     _make_box(self, Vector3(0, -0.6, 0), Vector3(320, 1, 320), Color(0.20, 0.34, 0.20), true, "Ground")
     _make_box(self, Vector3(0, -0.02, 0), Vector3(320, 0.12, 18), Color(0.075, 0.08, 0.09), false, "MainRoad")
     _make_box(self, Vector3(0, -0.02, 0), Vector3(18, 0.12, 320), Color(0.075, 0.08, 0.09), false, "CrossRoad")
+    _make_box(self, Vector3(0, 0.02, 10.2), Vector3(320, 0.18, 2.4), Color(0.42, 0.42, 0.40), false, "NorthSidewalk")
+    _make_box(self, Vector3(0, 0.02, -10.2), Vector3(320, 0.18, 2.4), Color(0.42, 0.42, 0.40), false, "SouthSidewalk")
+    _make_box(self, Vector3(10.2, 0.02, 0), Vector3(2.4, 0.18, 320), Color(0.42, 0.42, 0.40), false, "EastSidewalk")
+    _make_box(self, Vector3(-10.2, 0.02, 0), Vector3(2.4, 0.18, 320), Color(0.42, 0.42, 0.40), false, "WestSidewalk")
 
     for x in range(-120, 121, 30):
         if x != 0:
@@ -95,6 +99,8 @@ func _build_world() -> void:
             for floor_index in range(1, int(height / 3.2)):
                 _make_box(self, position + Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.24, 0.48, 0.58), false, "Windows")
 
+    _build_storefronts()
+    _build_crosswalks()
     _make_box(self, Vector3(-48, 0.03, 48), Vector3(24, 0.12, 24), Color(0.17, 0.42, 0.19), false, "Park")
     for index in range(12):
         var tree_x := -58.0 + float(index % 4) * 6.0
@@ -329,6 +335,39 @@ func _make_tree(position: Vector3) -> void:
 func _make_lamp(position: Vector3) -> void:
     _make_box(self, position + Vector3(0, 3.2, 0), Vector3(0.18, 6.4, 0.18), Color(0.12, 0.13, 0.14), false, "LampPost")
     _make_box(self, position + Vector3(0, 6.35, -0.6), Vector3(1.3, 0.18, 0.3), Color(0.95, 0.82, 0.53), false, "LampHead")
+
+
+func _build_storefronts() -> void:
+    var shops := [
+        {"p": Vector3(17.0, 0, 17.0), "name": "CORNER STORE", "color": Color(0.72, 0.28, 0.12)},
+        {"p": Vector3(-17.0, 0, 17.0), "name": "BARBER SHOP", "color": Color(0.12, 0.24, 0.48)},
+        {"p": Vector3(17.0, 0, -17.0), "name": "CAROLINA GRILL", "color": Color(0.62, 0.34, 0.12)},
+        {"p": Vector3(-17.0, 0, -17.0), "name": "RECORDS", "color": Color(0.28, 0.20, 0.38)}
+    ]
+    for shop in shops:
+        var p: Vector3 = shop["p"]
+        var accent: Color = shop["color"]
+        _make_box(self, p + Vector3(0, 2.2, 0), Vector3(11.0, 4.4, 8.0), Color(0.30, 0.31, 0.32), true, "StoreBuilding")
+        _make_box(self, p + Vector3(0, 1.55, -4.06), Vector3(8.2, 2.1, 0.10), Color(0.10, 0.19, 0.23), false, "StoreGlass")
+        _make_box(self, p + Vector3(0, 3.25, -4.12), Vector3(8.7, 0.72, 0.18), accent, false, "StoreSign")
+        _make_box(self, p + Vector3(-4.45, 1.65, -4.12), Vector3(0.12, 2.5, 0.16), Color(0.76, 0.72, 0.62), false, "StoreFrame")
+        _make_box(self, p + Vector3(4.45, 1.65, -4.12), Vector3(0.12, 2.5, 0.16), Color(0.76, 0.72, 0.62), false, "StoreFrame")
+        _make_box(self, p + Vector3(2.75, 1.25, -4.2), Vector3(1.15, 2.1, 0.20), Color(0.20, 0.24, 0.25), false, "StoreDoor")
+        _make_box(self, p + Vector3(0, 0.12, -5.3), Vector3(12.0, 0.22, 2.0), Color(0.48, 0.47, 0.43), false, "StoreEntry")
+        var label := Label3D.new()
+        label.text = str(shop["name"])
+        label.position = p + Vector3(0, 3.23, -4.25)
+        label.font_size = 48
+        label.pixel_size = 0.012
+        label.modulate = Color.WHITE
+        label.outline_size = 8
+        add_child(label)
+
+func _build_crosswalks() -> void:
+    for i in range(7):
+        var offset := -6.0 + float(i) * 2.0
+        _make_box(self, Vector3(offset, 0.055, 10.0), Vector3(1.15, 0.035, 3.8), Color(0.88, 0.87, 0.80), false, "CrosswalkStripe")
+        _make_box(self, Vector3(10.0, 0.055, offset), Vector3(3.8, 0.035, 1.15), Color(0.88, 0.87, 0.80), false, "CrosswalkStripe")
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
