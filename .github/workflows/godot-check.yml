@@ -17,6 +17,22 @@ jobs:
         with:
           version: 4.4.1
           use-dotnet: false
+      - name: Verify high-detail CC0 model sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          urls=(
+            "https://cdn.mint.gg/owned-artifacts/45dece1a5ddba598c2d931ff6c5715c9efe5457bd4642381aed5af4e02e15aed"
+            "https://cdn.mint.gg/owned-artifacts/b9e2049efd24e067cfa7aaedee54a0114889d118a834a927ffc0eca300619b9b"
+            "https://cdn.mint.gg/owned-artifacts/aba7770e67f06ad3f5ab0d4338f9be82738056b8de7718921a7cd61654feb026"
+            "https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb"
+            "https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb"
+          )
+          for url in "${urls[@]}"; do
+            curl --location --fail --silent --show-error --max-time 60 "$url" -o /tmp/carolina-asset.glb
+            test "$(head -c 4 /tmp/carolina-asset.glb)" = "glTF"
+            test "$(stat -c%s /tmp/carolina-asset.glb)" -gt 100000
+          done
       - name: Import and parse project
         run: godot --headless --editor --path . --quit
       - name: Launch main scene headlessly
