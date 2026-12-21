@@ -343,6 +343,19 @@ func _build_world() -> void:
         _make_lamp(Vector3(10.5, 0, index))
         _make_lamp(Vector3(index, 0, -10.5))
 
+    # Use bundled city architecture immediately. Network models may replace
+    # these later, but the first playable scene must never be a city of boxes.
+    var bundled_city_assets := {
+        "city_building": "res://assets/models/b_large.glb",
+        "realistic_house": "res://assets/models/b_medium.glb",
+        "red_brick_cottage": "res://assets/models/b_small.glb"
+    }
+    for asset_key in bundled_city_assets:
+        var local_scene := load(str(bundled_city_assets[asset_key])) as PackedScene
+        if local_scene:
+            remote_asset_scenes[asset_key] = local_scene
+    _replace_city_buildings()
+
 func _build_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
