@@ -361,6 +361,10 @@ func _build_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
     player.position = saved_player_position
+    player.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+    player.floor_snap_length = 0.28
+    player.floor_max_angle = deg_to_rad(50.0)
+    player.safe_margin = 0.04
     add_child(player)
 
     # Temporary fallback remains visible until the cached/downloaded rigged model is ready.
@@ -923,8 +927,9 @@ func _move_player(delta: float) -> void:
     )
     if input_vector.length() > 1.0:
         input_vector = input_vector.normalized()
-    var direction := camera_pivot.global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)
-    direction.y = 0
+    # Use camera yaw only: pitch must never tilt or skew ground movement.
+    var camera_yaw: float = camera_pivot.global_rotation.y
+    var direction := Basis(Vector3.UP, camera_yaw) * Vector3(input_vector.x, 0.0, input_vector.y)
     direction = direction.normalized()
     var speed := RUN_SPEED if running else WALK_SPEED
     player.velocity.x = direction.x * speed
