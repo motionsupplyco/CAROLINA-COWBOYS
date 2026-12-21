@@ -1446,7 +1446,7 @@ func _transform_character_bounds(source_bounds: AABB, transform: Transform3D) ->
                     source_bounds.size.y * float(y),
                     source_bounds.size.z * float(z)
                 )
-                transformed_bounds = transformed_bounds.expand_to(transform * corner)
+                transformed_bounds = transformed_bounds.expand(transform * corner)
     return transformed_bounds
 
 
