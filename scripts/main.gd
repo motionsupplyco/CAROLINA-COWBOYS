@@ -334,14 +334,14 @@ func _build_player() -> void:
 
     var collision := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
-    capsule_shape.radius = 0.42
-    capsule_shape.height = 2.0
+    capsule_shape.radius = 0.34
+    capsule_shape.height = 1.76
     collision.shape = capsule_shape
-    collision.position.y = 1.0
+    collision.position.y = 0.88
     player.add_child(collision)
 
     camera_pivot = Node3D.new()
-    camera_pivot.position = Vector3(0, 1.45, 0)
+    camera_pivot.position = Vector3(0, 1.32, 0)
     player.add_child(camera_pivot)
     var camera_arm := SpringArm3D.new()
     camera_arm.name = "CameraCollisionBoom"
@@ -746,7 +746,7 @@ func _refresh_character_preview() -> void:
     preview_model.name = "SelectedCharacterPreview"
     preview_model.rotation.y = PI
     character_preview_root.add_child(preview_model)
-    _fit_character_model(preview_model, 1.86)
+    _fit_character_model(preview_model, 1.72)
     character_preview_animation = _find_animation_player(preview_model)
     _set_character_animation(character_preview_animation, "idle")
 
@@ -770,7 +770,7 @@ func _refresh_player_character() -> void:
         return
     player_visual.name = "SelectedPlayerCharacter"
     player.add_child(player_visual)
-    _fit_character_model(player_visual, 1.88)
+    _fit_character_model(player_visual, 1.72)
     player_animation_player = _find_animation_player(player_visual)
     _set_character_animation(player_animation_player, "idle")
     _refresh_character_preview()
@@ -1387,7 +1387,7 @@ func _apply_realistic_characters() -> void:
             continue
         npc_visual.name = "RealisticPedestrian"
         npc_node.add_child(npc_visual)
-        _fit_character_model(npc_visual, 1.82)
+        _fit_character_model(npc_visual, 1.68)
         var body_mesh: MeshInstance3D = data["body"]
         var head_mesh: MeshInstance3D = data["head"]
         if is_instance_valid(body_mesh):
@@ -1426,6 +1426,7 @@ func _fit_character_model(model: Node3D, target_height: float) -> void:
         push_warning("Character model has no usable mesh bounds: %s" % model.name)
         return
     var uniform_scale: float = target_height / combined_bounds.size.y
+    uniform_scale = clampf(uniform_scale, 0.0001, 10.0)
     var bounds_center: Vector3 = combined_bounds.position + combined_bounds.size * 0.5
     model.scale = Vector3.ONE * uniform_scale
     model.position = Vector3(
