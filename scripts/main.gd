@@ -128,6 +128,12 @@ var selected_character_key: String = "pedestrian_male"
 var game_started: bool = false
 var start_menu_layer: CanvasLayer
 var continue_button: Button
+var start_game_button: Button
+var load_progress_label: Label
+var load_progress_bar: ProgressBar
+var remote_asset_loads_total: int = 0
+var remote_asset_loads_completed: int = 0
+var remote_asset_loads_finished: Dictionary = {}
 var city_asset_urls: Dictionary = {
     "city_building": "https://cdn.mint.gg/owned-artifacts/45dece1a5ddba598c2d931ff6c5715c9efe5457bd4642381aed5af4e02e15aed",
     "realistic_house": "https://cdn.mint.gg/owned-artifacts/b9e2049efd24e067cfa7aaedee54a0114889d118a834a927ffc0eca300619b9b",
@@ -656,17 +662,30 @@ func _build_start_menu() -> void:
     selection_note.add_theme_color_override("font_color", Color(0.83, 0.84, 0.87))
     stack.add_child(selection_note)
 
-    var new_game_button := Button.new()
-    new_game_button.text = "START NEW GAME"
-    new_game_button.custom_minimum_size = Vector2(0, 62)
-    new_game_button.add_theme_font_size_override("font_size", 20)
-    new_game_button.pressed.connect(_start_new_game)
-    stack.add_child(new_game_button)
+    load_progress_label = Label.new()
+    load_progress_label.text = "LOADING CITY AND CHARACTERS..."
+    load_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    load_progress_label.add_theme_font_size_override("font_size", 13)
+    load_progress_label.add_theme_color_override("font_color", Color(0.83, 0.84, 0.87))
+    stack.add_child(load_progress_label)
+    load_progress_bar = ProgressBar.new()
+    load_progress_bar.custom_minimum_size = Vector2(0, 12)
+    load_progress_bar.show_percentage = false
+    load_progress_bar.max_value = 5
+    stack.add_child(load_progress_bar)
+
+    start_game_button = Button.new()
+    start_game_button.text = "START NEW GAME"
+    start_game_button.custom_minimum_size = Vector2(0, 62)
+    start_game_button.add_theme_font_size_override("font_size", 20)
+    start_game_button.disabled = true
+    start_game_button.pressed.connect(_start_new_game)
+    stack.add_child(start_game_button)
 
     continue_button = Button.new()
     continue_button.text = "CONTINUE"
     continue_button.custom_minimum_size = Vector2(0, 54)
-    continue_button.disabled = not FileAccess.file_exists("user://carolina_cowboys_save.cfg")
+    continue_button.disabled = true
     continue_button.pressed.connect(_continue_game)
     stack.add_child(continue_button)
 
@@ -1135,8 +1154,35 @@ func _update_pedestrians(delta: float) -> void:
 func _start_remote_asset_pipeline() -> void:
     var cache_directory := ProjectSettings.globalize_path("user://carolina_assets")
     DirAccess.make_dir_recursive_absolute(cache_directory)
+    remote_asset_loads_total = city_asset_urls.size()
+    remote_asset_loads_completed = 0
+    remote_asset_loads_finished.clear()
     for asset_key in city_asset_urls.keys():
         _load_remote_asset(str(asset_key), str(city_asset_urls[asset_key]))
+    _update_loading_progress()
+
+
+func _mark_asset_load_complete(asset_key: String) -> void:
+    if remote_asset_loads_finished.has(asset_key):
+        return
+    remote_asset_loads_finished[asset_key] = true
+    remote_asset_loads_completed += 1
+    _update_loading_progress()
+
+
+func _update_loading_progress() -> void:
+    if is_instance_valid(load_progress_bar):
+        load_progress_bar.max_value = maxf(1.0, float(remote_asset_loads_total))
+        load_progress_bar.value = remote_asset_loads_completed
+    if is_instance_valid(load_progress_label):
+        load_progress_label.text = "LOADING ASSETS  %d / %d" % [remote_asset_loads_completed, remote_asset_loads_total]
+    if remote_asset_loads_completed >= remote_asset_loads_total and remote_asset_loads_total > 0:
+        if is_instance_valid(load_progress_label):
+            load_progress_label.text = "CITY READY  •  CHARACTER SELECTED BELOW"
+        if is_instance_valid(start_game_button):
+            start_game_button.disabled = false
+        if is_instance_valid(continue_button):
+            continue_button.disabled = not FileAccess.file_exists("user://carolina_cowboys_save.cfg")
 
 func _load_remote_asset(asset_key: String, url: String) -> void:
     var cache_path := "user://carolina_assets/%s.glb" % asset_key
@@ -1146,6 +1192,7 @@ func _load_remote_asset(asset_key: String, url: String) -> void:
             var cached_bytes: PackedByteArray = cached_file.get_buffer(cached_file.get_length())
             cached_file.close()
             if _register_remote_asset(asset_key, cached_bytes):
+                _mark_asset_load_complete(asset_key)
                 return
     var request_node := HTTPRequest.new()
     request_node.name = "AssetRequest_%s" % asset_key
@@ -1159,6 +1206,7 @@ func _load_remote_asset(asset_key: String, url: String) -> void:
         push_warning("Could not start asset download for %s: %s" % [asset_key, request_error])
         remote_asset_requests.erase(asset_key)
         request_node.queue_free()
+        _mark_asset_load_complete(asset_key)
 
 func _on_remote_asset_downloaded(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, asset_key: String, cache_path: String, request_node: HTTPRequest) -> void:
     remote_asset_requests.erase(asset_key)
@@ -1166,15 +1214,18 @@ func _on_remote_asset_downloaded(result: int, response_code: int, _headers: Pack
         request_node.queue_free()
     if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or body.size() < 16:
         push_warning("Remote asset %s did not download (HTTP %d, result %d)." % [asset_key, response_code, result])
+        _mark_asset_load_complete(asset_key)
         return
     if body.slice(0, 4).get_string_from_ascii() != "glTF":
         push_warning("Remote asset %s was not a GLB file." % asset_key)
+        _mark_asset_load_complete(asset_key)
         return
     var cache_file := FileAccess.open(cache_path, FileAccess.WRITE)
     if cache_file:
         cache_file.store_buffer(body)
         cache_file.close()
     _register_remote_asset(asset_key, body)
+    _mark_asset_load_complete(asset_key)
 
 func _register_remote_asset(asset_key: String, bytes: PackedByteArray) -> bool:
     if bytes.size() < 16 or bytes.slice(0, 4).get_string_from_ascii() != "glTF":
