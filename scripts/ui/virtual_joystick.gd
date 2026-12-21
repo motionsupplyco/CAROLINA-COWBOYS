@@ -10,6 +10,7 @@ const JOYSTICK_RADIUS: float = 62.0
 func _ready() -> void:
     custom_minimum_size = Vector2(160, 160)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
+    set_process_input(false)
     queue_redraw()
 
 # Read raw viewport coordinates and explicitly convert them into this
@@ -57,6 +58,13 @@ func _update_stick(local_position: Vector2) -> void:
 func _reset_stick() -> void:
     value = Vector2.ZERO
     knob_position = Vector2.ZERO
+    queue_redraw()
+
+func set_external_value(next_value: Vector2) -> void:
+    value = next_value
+    if value.length() > 1.0:
+        value = value.normalized()
+    knob_position = value * JOYSTICK_RADIUS
     queue_redraw()
 
 func _draw() -> void:
