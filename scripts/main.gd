@@ -657,7 +657,7 @@ func _build_start_menu() -> void:
 
     var selection_note := Label.new()
     selection_note.name = "SelectionNote"
-    selection_note.text = "Selected: MALE"
+    selection_note.text = "Selected: FEMALE" if selected_character_key == "pedestrian_female" else "Selected: MALE"
     selection_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     selection_note.add_theme_color_override("font_color", Color(0.83, 0.84, 0.87))
     stack.add_child(selection_note)
@@ -1515,10 +1515,13 @@ func _load_game() -> void:
     thirst = clampf(float(config.get_value("player", "thirst", 100.0)), 0.0, 100.0)
     business_owned = bool(config.get_value("business", "corner_store_owned", false))
     business_income_timer = maxf(0.0, float(config.get_value("business", "income_timer", 0.0)))
+    var saved_character: String = str(config.get_value("player", "character", "pedestrian_male"))
+    selected_character_key = saved_character if saved_character in ["pedestrian_male", "pedestrian_female"] else "pedestrian_male"
 
 func _save_game(show_feedback: bool = true) -> void:
     var config := ConfigFile.new()
     config.set_value("player", "cash", cash)
+    config.set_value("player", "character", selected_character_key)
     config.set_value("player", "bank_balance", bank_balance)
     config.set_value("player", "job_cooldown", job_cooldown)
     config.set_value("world", "game_time_hours", game_time_hours)
