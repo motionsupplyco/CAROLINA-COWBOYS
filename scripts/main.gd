@@ -924,16 +924,27 @@ func _drive(delta: float) -> void:
     var throttle: float = -drive_input.y
     var steering: float = drive_input.x
     var next_speed := move_toward(car_speed, throttle * 22.0, 18.0 * delta)
-    var next_yaw := car_yaw - steering * delta * clampf(absf(next_speed) / 8.0, 0.0, 1.0)
-    var next_position := car_position - Vector3(sin(next_yaw), 0.0, cos(next_yaw)) * next_speed * delta
-    if _car_blocked(next_position, next_yaw):
+    var turn_rate := steering * clampf(absf(next_speed) / 8.0, 0.0, 1.0)
+    # Sweep the vehicle through short increments so a slow mobile frame cannot
+    # move it completely through a thin collision body between physics checks.
+    var travel_distance := absf(next_speed * delta)
+    var step_count := clampi(int(ceil(travel_distance / 0.35)), 1, 128)
+    var step_delta := delta / float(step_count)
+    var blocked := false
+    for step_index in range(step_count):
+        var candidate_yaw := car_yaw - turn_rate * step_delta
+        var candidate_position := car_position - Vector3(sin(candidate_yaw), 0.0, cos(candidate_yaw)) * next_speed * step_delta
+        if _car_blocked(candidate_position, candidate_yaw):
+            blocked = true
+            break
+        car_yaw = candidate_yaw
+        car_position = candidate_position
+    if blocked:
         car_speed = 0.0
     else:
         car_speed = next_speed
-        car_yaw = next_yaw
-        car_position = next_position
-        car.position = car_position
-        car.rotation.y = car_yaw
+    car.position = car_position
+    car.rotation.y = car_yaw
     player.global_position = car_position + Vector3(0.0, 1.0, 0.0)
     camera_pivot.position = Vector3(0.0, 0.55, 0.0)
 
