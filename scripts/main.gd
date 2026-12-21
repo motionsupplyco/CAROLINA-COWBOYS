@@ -8,11 +8,14 @@ const WALK_SPEED := 7.0
 const RUN_SPEED := 11.0
 
 var move_joystick: CarolinaVirtualJoystick
+var movement_touch_id: int = -1
+var movement_touch_origin: Vector2 = Vector2.ZERO
 var touch_camera_controller: CarolinaTouchCamera
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera: Camera3D
 var car: Node3D
+var car_collision_body: StaticBody3D
 var car_position := Vector3(7.0, 0.0, -5.0)
 var car_yaw := 0.0
 var car_speed := 0.0
@@ -134,10 +137,58 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
     if not game_started:
         return
+    if is_instance_valid(player):
+        player.visible = not in_car
     if in_car:
         _drive(delta)
     else:
         _move_player(delta)
+
+func _input(event: InputEvent) -> void:
+    if not game_started or not is_instance_valid(move_joystick):
+        return
+    var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+    if event is InputEventScreenTouch:
+        if event.pressed and movement_touch_id == -1 and event.position.x < viewport_size.x * 0.48:
+            movement_touch_id = event.index
+            movement_touch_origin = event.position
+            _place_mobile_joystick(event.position)
+            move_joystick.set_external_value(Vector2.ZERO)
+        elif not event.pressed and event.index == movement_touch_id:
+            movement_touch_id = -1
+            move_joystick.set_external_value(Vector2.ZERO)
+            _restore_mobile_joystick()
+    elif event is InputEventScreenDrag and event.index == movement_touch_id:
+        var movement: Vector2 = (event.position - movement_touch_origin) / 72.0
+        if movement.length() > 1.0:
+            movement = movement.normalized()
+        move_joystick.set_external_value(movement)
+
+func _place_mobile_joystick(touch_position: Vector2) -> void:
+    var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+    var half_size: Vector2 = move_joystick.size * 0.5
+    var center := Vector2(
+        clampf(touch_position.x, half_size.x, viewport_size.x * 0.48 - half_size.x * 0.1),
+        clampf(touch_position.y, half_size.y, viewport_size.y - half_size.y)
+    )
+    move_joystick.anchor_left = 0.0
+    move_joystick.anchor_right = 0.0
+    move_joystick.anchor_top = 0.0
+    move_joystick.anchor_bottom = 0.0
+    move_joystick.offset_left = center.x - half_size.x
+    move_joystick.offset_right = center.x + half_size.x
+    move_joystick.offset_top = center.y - half_size.y
+    move_joystick.offset_bottom = center.y + half_size.y
+
+func _restore_mobile_joystick() -> void:
+    move_joystick.anchor_left = 0.0
+    move_joystick.anchor_right = 0.0
+    move_joystick.anchor_top = 1.0
+    move_joystick.anchor_bottom = 1.0
+    move_joystick.offset_left = 24.0
+    move_joystick.offset_top = -184.0
+    move_joystick.offset_right = 184.0
+    move_joystick.offset_bottom = -24.0
 
 func _setup_touch_camera() -> void:
     touch_camera_controller = CarolinaTouchCamera.new()
@@ -235,44 +286,35 @@ func _build_world() -> void:
     ]
     var rng := RandomNumberGenerator.new()
     rng.seed = 82731
-    for x in range(-120, 121, 30):
-        for z in range(-120, 121, 30):
-            if abs(x) < 20 or abs(z) < 20:
+    # Buildings belong in the middle of blocks between the 30 m street grid.
+    # Avoid the central avenue and reserve the park, gas station and bank blocks.
+    var lot_coordinates: Array[float] = [-105.0, -75.0, -45.0, 45.0, 75.0, 105.0]
+    for x in lot_coordinates:
+        for z in lot_coordinates:
+            var lot_center := Vector3(x, 0.0, z)
+            if lot_center == Vector3(-45.0, 0.0, 45.0) or lot_center == Vector3(45.0, 0.0, -45.0) or lot_center == Vector3(45.0, 0.0, 45.0):
                 continue
             var height := rng.randf_range(9.0, 38.0)
-            var width := rng.randf_range(11.0, 18.0)
-            var depth := rng.randf_range(11.0, 18.0)
-            var lot_position: Vector3 = Vector3(x + rng.randf_range(-3.0, 3.0), 0.0, z + rng.randf_range(-3.0, 3.0))
+            # Keep footprints inside the 20 m usable block width after road setbacks.
+            var width := rng.randf_range(11.0, 14.0)
+            var depth := rng.randf_range(11.0, 14.0)
+            var lot_position: Vector3 = lot_center + Vector3(rng.randf_range(-2.0, 2.0), 0.0, rng.randf_range(-2.0, 2.0))
             var yaw: float = rng.randf_range(-0.12, 0.12)
             var building_root := Node3D.new()
             building_root.name = "CityBuilding_%d_%d" % [x, z]
             building_root.position = lot_position
             add_child(building_root)
             city_building_roots.append(building_root)
-            var building_path := "res://assets/models/b_small.glb" if height < 18.0 else ("res://assets/models/b_large.glb" if height > 28.0 else "res://assets/models/b_medium.glb")
-            var imported_building := _spawn_asset(building_root, building_path, Vector3.ZERO, Vector3.ONE, yaw)
-            if imported_building == null:
-                _make_box(building_root, Vector3(0, height * 0.5, 0), Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
-                for floor_index in range(1, int(height / 3.2)):
-                    _make_box(building_root, Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.075, 0.15, 0.19), false, "Windows")
-            else:
-                var building_collision := StaticBody3D.new()
-                building_collision.name = "BuildingCollision"
-                var building_shape := CollisionShape3D.new()
-                var building_box := BoxShape3D.new()
-                building_box.size = Vector3(width, height, depth)
-                building_shape.shape = building_box
-                building_shape.position.y = height * 0.5
-                building_collision.add_child(building_shape)
-                building_root.add_child(building_collision)
+            # This is a temporary, correctly-sized blockout only. Imported
+            # architecture replaces it after its real mesh bounds are measured.
+            _make_box(building_root, Vector3(0, height * 0.5, 0), Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
+            for floor_index in range(1, int(height / 3.2)):
+                _make_box(building_root, Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.075, 0.15, 0.19), false, "Windows")
             var building_kind := "red_brick_cottage" if height < 17.0 else ("city_building" if height > 27.0 else "realistic_house")
-            var model_scale := 5.4 if building_kind == "red_brick_cottage" else (8.0 if building_kind == "city_building" else 6.2)
-            model_scale *= rng.randf_range(0.92, 1.10)
             city_building_specs.append({
                 "position": lot_position,
                 "yaw": yaw,
                 "kind": building_kind,
-                "scale": model_scale,
                 "width": width,
                 "depth": depth,
                 "height": height
@@ -301,47 +343,64 @@ func _build_world() -> void:
         _make_lamp(Vector3(10.5, 0, index))
         _make_lamp(Vector3(index, 0, -10.5))
 
+    # Use bundled city architecture immediately. Network models may replace
+    # these later, but the first playable scene must never be a city of boxes.
+    var bundled_city_assets := {
+        "city_building": "res://assets/models/b_large.glb",
+        "realistic_house": "res://assets/models/b_medium.glb",
+        "red_brick_cottage": "res://assets/models/b_small.glb"
+    }
+    for asset_key in bundled_city_assets:
+        var local_scene := load(str(bundled_city_assets[asset_key])) as PackedScene
+        if local_scene:
+            remote_asset_scenes[asset_key] = local_scene
+    _replace_city_buildings()
+
 func _build_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
     player.position = saved_player_position
+    player.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+    player.floor_snap_length = 0.28
+    player.floor_max_angle = deg_to_rad(50.0)
+    player.safe_margin = 0.04
     add_child(player)
 
     # Temporary fallback remains visible until the cached/downloaded rigged model is ready.
-    _make_capsule_part(player, Vector3(0, 1.18, 0), 0.36, 1.02, Color(0.10, 0.16, 0.25), "Jacket")
+    _make_capsule_part(player, Vector3(0, 0.98, 0), 0.30, 0.86, Color(0.10, 0.16, 0.25), "Jacket")
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
-    head_mesh.radius = 0.235
-    head_mesh.height = 0.47
+    head_mesh.radius = 0.19
+    head_mesh.height = 0.38
     head.mesh = head_mesh
-    head.position = Vector3(0, 1.88, 0)
+    head.position = Vector3(0, 1.54, 0)
     head.material_override = _mat(Color(0.40, 0.25, 0.18), 0.82)
     player.add_child(head)
     var hair := MeshInstance3D.new()
     var hair_mesh := SphereMesh.new()
-    hair_mesh.radius = 0.245
-    hair_mesh.height = 0.26
+    hair_mesh.radius = 0.20
+    hair_mesh.height = 0.21
     hair.mesh = hair_mesh
-    hair.position = Vector3(0, 2.04, 0.025)
+    hair.position = Vector3(0, 1.68, 0.025)
     hair.material_override = _mat(Color(0.035, 0.027, 0.022), 0.95)
     player.add_child(hair)
-    player_left_arm = _make_capsule_part(player, Vector3(-0.43, 1.18, 0), 0.115, 0.78, Color(0.40, 0.25, 0.18), "LeftArm")
-    player_right_arm = _make_capsule_part(player, Vector3(0.43, 1.18, 0), 0.115, 0.78, Color(0.40, 0.25, 0.18), "RightArm")
-    player_left_leg = _make_capsule_part(player, Vector3(-0.18, 0.48, 0), 0.145, 0.82, Color(0.09, 0.10, 0.13), "LeftLeg")
-    player_right_leg = _make_capsule_part(player, Vector3(0.18, 0.48, 0), 0.145, 0.82, Color(0.09, 0.10, 0.13), "RightLeg")
-    _make_character_part(player, Vector3(-0.18, 0.08, -0.08), Vector3(0.30, 0.15, 0.46), Color(0.025, 0.025, 0.03), "LeftShoe")
-    _make_character_part(player, Vector3(0.18, 0.08, -0.08), Vector3(0.30, 0.15, 0.46), Color(0.025, 0.025, 0.03), "RightShoe")
+    player_left_arm = _make_capsule_part(player, Vector3(-0.36, 0.98, 0), 0.095, 0.66, Color(0.40, 0.25, 0.18), "LeftArm")
+    player_right_arm = _make_capsule_part(player, Vector3(0.36, 0.98, 0), 0.095, 0.66, Color(0.40, 0.25, 0.18), "RightArm")
+    player_left_leg = _make_capsule_part(player, Vector3(-0.15, 0.39, 0), 0.12, 0.66, Color(0.09, 0.10, 0.13), "LeftLeg")
+    player_right_leg = _make_capsule_part(player, Vector3(0.15, 0.39, 0), 0.12, 0.66, Color(0.09, 0.10, 0.13), "RightLeg")
+    _make_character_part(player, Vector3(-0.15, 0.06, -0.07), Vector3(0.25, 0.12, 0.38), Color(0.025, 0.025, 0.03), "LeftShoe")
+    _make_character_part(player, Vector3(0.15, 0.06, -0.07), Vector3(0.25, 0.12, 0.38), Color(0.025, 0.025, 0.03), "RightShoe")
 
     var collision := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
-    capsule_shape.radius = 0.34
-    capsule_shape.height = 1.76
+    capsule_shape.radius = 0.30
+    capsule_shape.height = 1.62
     collision.shape = capsule_shape
-    collision.position.y = 0.88
+    collision.position.y = 0.81
     player.add_child(collision)
 
     camera_pivot = Node3D.new()
-    camera_pivot.position = Vector3(0, 1.32, 0)
+    camera_pivot.position = Vector3(0, 1.22, 0)
     player.add_child(camera_pivot)
     var camera_arm := SpringArm3D.new()
     camera_arm.name = "CameraCollisionBoom"
@@ -434,6 +493,20 @@ func _build_car() -> void:
                 _make_wheel(car, Vector3(side * 1.08, 0.30, front_back * 1.28))
             _make_box(car, Vector3(side * 0.72, 0.48, -2.06), Vector3(0.38, 0.20, 0.08), Color(0.96, 0.88, 0.65), false, "Headlight")
             _make_box(car, Vector3(side * 0.72, 0.50, 2.06), Vector3(0.38, 0.22, 0.08), Color(0.72, 0.035, 0.025), false, "TailLight")
+
+    # A dedicated collision body makes the car queryable even when its GLB has no physics shapes.
+    # This collider moves with the car every physics frame. AnimatableBody3D
+    # keeps its transform synchronized with the physics server, unlike a
+    # manually moved StaticBody3D, which can produce stale collision queries.
+    car_collision_body = AnimatableBody3D.new()
+    car_collision_body.name = "VehicleCollision"
+    var vehicle_shape := CollisionShape3D.new()
+    var vehicle_box := BoxShape3D.new()
+    vehicle_box.size = Vector3(2.25, 1.35, 4.35)
+    vehicle_shape.shape = vehicle_box
+    vehicle_shape.position = Vector3(0.0, 0.78, 0.0)
+    car_collision_body.add_child(vehicle_shape)
+    car.add_child(car_collision_body)
 
 func _spawn_asset(parent: Node3D, asset_path: String, asset_position: Vector3, asset_scale: Vector3, yaw: float = 0.0) -> Node3D:
     if not ResourceLoader.exists(asset_path):
@@ -716,8 +789,8 @@ func _build_character_preview(parent: Control) -> void:
     preview_camera.position = Vector3(0, 1.12, 3.6)
     preview_camera.fov = 36.0
     preview_camera.current = true
-    preview_camera.look_at(Vector3(0, 0.98, 0), Vector3.UP)
     character_preview_root.add_child(preview_camera)
+    preview_camera.look_at(Vector3(0, 0.98, 0), Vector3.UP)
     var key_light := DirectionalLight3D.new()
     key_light.rotation_degrees = Vector3(-28, -28, 0)
     key_light.light_energy = 1.35
@@ -783,6 +856,15 @@ func _start_new_game() -> void:
     saved_car_position = Vector3(7.0, 0.0, -5.0)
     car_position = saved_car_position
     car_yaw = 0.0
+    car_speed = 0.0
+    in_car = false
+    if is_instance_valid(car):
+        car.position = car_position
+        car.rotation.y = car_yaw
+    if is_instance_valid(player):
+        player.visible = true
+    if is_instance_valid(camera_pivot):
+        camera_pivot.position = Vector3(0.0, 1.22, 0.0)
     job_cooldown = 0.0
     game_time_hours = 8.0
     wanted_level = 0
@@ -793,13 +875,25 @@ func _start_new_game() -> void:
     business_income_timer = 0.0
     if is_instance_valid(player):
         player.global_position = saved_player_position
+        player.velocity = Vector3.ZERO
+        player.rotation.y = 0.0
+    if is_instance_valid(camera_pivot):
+        camera_pivot.rotation = Vector3.ZERO
+    _save_game(false)
     _begin_game()
 
 
 func _continue_game() -> void:
     _load_game()
+    car_position = saved_car_position
+    if is_instance_valid(car):
+        car.position = car_position
+        car.rotation.y = car_yaw
     if is_instance_valid(player):
         player.global_position = saved_player_position
+        player.velocity = Vector3.ZERO
+    if is_instance_valid(camera_pivot):
+        camera_pivot.rotation = Vector3.ZERO
     _begin_game()
 
 
@@ -845,8 +939,9 @@ func _move_player(delta: float) -> void:
     )
     if input_vector.length() > 1.0:
         input_vector = input_vector.normalized()
-    var direction := camera_pivot.global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)
-    direction.y = 0
+    # Use camera yaw only: pitch must never tilt or skew ground movement.
+    var camera_yaw: float = camera_pivot.global_rotation.y
+    var direction := Basis(Vector3.UP, camera_yaw) * Vector3(input_vector.x, 0.0, input_vector.y)
     direction = direction.normalized()
     var speed := RUN_SPEED if running else WALK_SPEED
     player.velocity.x = direction.x * speed
@@ -874,6 +969,18 @@ func _move_player(delta: float) -> void:
             player_left_arm.position.z = 0.0
             player_right_arm.position.z = 0.0
 
+func _car_blocked(candidate_position: Vector3, candidate_yaw: float) -> bool:
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(2.25, 1.35, 4.35)
+    var query := PhysicsShapeQueryParameters3D.new()
+    query.shape = shape
+    query.transform = Transform3D(Basis(Vector3.UP, candidate_yaw), candidate_position + Vector3(0.0, 0.78, 0.0))
+    query.collision_mask = 1
+    query.collide_with_areas = false
+    query.collide_with_bodies = true
+    query.exclude = [player.get_rid(), car_collision_body.get_rid()]
+    return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
 func _drive(delta: float) -> void:
     var drive_input: Vector2 = move_joystick.value if move_joystick != null and move_joystick.value.length() > 0.05 else Vector2(
         float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left")),
@@ -881,14 +988,30 @@ func _drive(delta: float) -> void:
     )
     var throttle: float = -drive_input.y
     var steering: float = drive_input.x
-    car_speed = move_toward(car_speed, throttle * 22.0, 18.0 * delta)
-    car_yaw -= steering * delta * clampf(absf(car_speed) / 8.0, 0.0, 1.0)
-    car.rotation.y = car_yaw
-    var forward := -car.global_transform.basis.z
-    car_position += forward * car_speed * delta
+    var next_speed := move_toward(car_speed, throttle * 22.0, 18.0 * delta)
+    var turn_rate := steering * clampf(absf(next_speed) / 8.0, 0.0, 1.0)
+    # Sweep the vehicle through short increments so a slow mobile frame cannot
+    # move it completely through a thin collision body between physics checks.
+    var travel_distance := absf(next_speed * delta)
+    var step_count := clampi(int(ceil(travel_distance / 0.35)), 1, 128)
+    var step_delta := delta / float(step_count)
+    var blocked := false
+    for step_index in range(step_count):
+        var candidate_yaw := car_yaw - turn_rate * step_delta
+        var candidate_position := car_position - Vector3(sin(candidate_yaw), 0.0, cos(candidate_yaw)) * next_speed * step_delta
+        if _car_blocked(candidate_position, candidate_yaw):
+            blocked = true
+            break
+        car_yaw = candidate_yaw
+        car_position = candidate_position
+    if blocked:
+        car_speed = 0.0
+    else:
+        car_speed = next_speed
     car.position = car_position
-    player.global_position = car_position + Vector3(0, 1.0, 0)
-    camera_pivot.global_position = player.global_position + Vector3(0, 0.55, 0)
+    car.rotation.y = car_yaw
+    player.global_position = car_position + Vector3(0.0, 1.0, 0.0)
+    camera_pivot.position = Vector3(0.0, 0.55, 0.0)
 
 func _jump() -> void:
     if not in_car and player.is_on_floor():
@@ -902,11 +1025,17 @@ func _toggle_car() -> void:
     if not in_car and player.global_position.distance_to(car_position) < 7.0:
         in_car = true
         car_speed = 0.0
+        player.velocity = Vector3.ZERO
+        player.visible = false
+        player.global_position = car_position + Vector3(0.0, 1.0, 0.0)
+        camera_pivot.position = Vector3(0.0, 0.55, 0.0)
         _status("Driving — steer and accelerate with the joystick")
     elif in_car:
         in_car = false
         player.global_position = car_position + car.global_transform.basis.x * 2.5 + Vector3(0, 0.2, 0)
         player.velocity = Vector3.ZERO
+        player.visible = true
+        camera_pivot.position = Vector3(0.0, 1.22, 0.0)
         _status("Exited vehicle")
     else:
         _status("Walk closer to the red car")
@@ -918,20 +1047,22 @@ func _fire() -> void:
     var ray_start := camera.global_position
     var ray_end := ray_start + (-camera.global_transform.basis.z * 70.0)
     var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
+    query.exclude = [player.get_rid()]
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     var shot_direction: Vector3 = -camera.global_transform.basis.z
     var closest_npc := -1
-    var closest_distance := 70.0
+    var closest_distance := 70.0 if hit.is_empty() else ray_start.distance_to(hit.position)
     for i in range(npcs.size()):
         var npc_node: Node3D = npcs[i]["node"]
         if not is_instance_valid(npc_node):
             continue
-        var to_npc := npc_node.global_position + Vector3(0, 1.0, 0) - ray_start
-        var along_ray := to_npc.dot(shot_direction)
+        var chest_position := npc_node.global_position + Vector3(0.0, 1.1, 0.0)
+        var to_chest := chest_position - ray_start
+        var along_ray := to_chest.dot(shot_direction)
         if along_ray < 0.0 or along_ray > 70.0:
             continue
         var nearest_point := ray_start + shot_direction * along_ray
-        var miss_distance := npc_node.global_position.distance_to(nearest_point)
+        var miss_distance := chest_position.distance_to(nearest_point)
         if miss_distance < 0.9 and along_ray < closest_distance:
             closest_npc = i
             closest_distance = along_ray
@@ -992,6 +1123,8 @@ func _update_needs(delta: float) -> void:
         if in_car:
             in_car = false
             car_speed = 0.0
+        player.visible = true
+        camera_pivot.position = Vector3(0.0, 1.32, 0.0)
         player.global_position = Vector3(0, 1.0, 28)
         player.velocity = Vector3.ZERO
         _status("You passed out — hospital fee $100")
@@ -1149,10 +1282,20 @@ func _spawn_pedestrians() -> void:
     var outfits := [Color(0.15, 0.24, 0.42), Color(0.45, 0.16, 0.12), Color(0.18, 0.34, 0.22), Color(0.34, 0.25, 0.40), Color(0.62, 0.42, 0.18)]
     var starts := [Vector3(4, 0, 13), Vector3(-5, 0, -13), Vector3(13, 0, 5), Vector3(-13, 0, -5), Vector3(5, 0, 25), Vector3(-25, 0, 5)]
     for i in range(starts.size()):
-        var npc := Node3D.new()
+        var npc := CharacterBody3D.new()
         npc.name = "Pedestrian_%02d" % i
         npc.position = starts[i]
+        npc.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+        npc.floor_snap_length = 0.22
+        npc.safe_margin = 0.035
         add_child(npc)
+        var npc_collision := CollisionShape3D.new()
+        var npc_capsule := CapsuleShape3D.new()
+        npc_capsule.radius = 0.31
+        npc_capsule.height = 1.78
+        npc_collision.shape = npc_capsule
+        npc_collision.position.y = 0.89
+        npc.add_child(npc_collision)
         var body := MeshInstance3D.new()
         var body_mesh := CapsuleMesh.new()
         body_mesh.radius = 0.34
@@ -1181,22 +1324,42 @@ func _spawn_pedestrians() -> void:
 func _update_pedestrians(delta: float) -> void:
     for i in range(npcs.size()):
         var data: Dictionary = npcs[i]
-        var npc: Node3D = data["node"]
+        var npc: CharacterBody3D = data["node"] as CharacterBody3D
         if not is_instance_valid(npc):
             continue
         var target: Vector3 = data["target"]
-        var direction: Vector3 = target - npc.position
+        var direction: Vector3 = target - npc.global_position
         direction.y = 0.0
-        if direction.length() < 1.0:
+        if direction.length() < 1.2:
             data["target"] = Vector3(randf_range(-24, 24), 0, randf_range(-24, 24))
-            data["speed"] = 1.0 + randf_range(0.0, 0.7)
+            data["speed"] = randf_range(1.15, 1.8)
             npcs[i] = data
+            npc.velocity.x = 0.0
+            npc.velocity.z = 0.0
         else:
             var step: Vector3 = direction.normalized()
-            npc.position += step * float(data["speed"]) * delta
+            npc.velocity.x = step.x * float(data["speed"])
+            npc.velocity.z = step.z * float(data["speed"])
+            if npc.is_on_floor():
+                npc.velocity.y = 0.0
+            else:
+                npc.velocity.y -= GRAVITY * delta
             npc.rotation.y = atan2(-step.x, -step.z)
             var npc_animation: AnimationPlayer = data.get("animation_player") as AnimationPlayer
             _set_character_animation(npc_animation, "walk")
+        npc.move_and_slide()
+        # If a building or another solid object blocks the route, choose a
+        # nearby detour instead of leaving the pedestrian pushing into a wall.
+        if npc.get_slide_collision_count() > 0:
+            var collision := npc.get_last_slide_collision()
+            if collision and absf(collision.get_normal().y) < 0.65:
+                var normal := collision.get_normal()
+                var side := Vector3(-normal.z, 0.0, normal.x)
+                var detour := npc.global_position + normal * 5.0 + side * randf_range(-7.0, 7.0)
+                detour.x = clampf(detour.x, -26.0, 26.0)
+                detour.z = clampf(detour.z, -26.0, 26.0)
+                data["target"] = detour
+                npcs[i] = data
 
 
 func _start_remote_asset_pipeline() -> void:
@@ -1231,22 +1394,31 @@ func _mark_asset_load_failed(asset_key: String, reason: String) -> void:
 
 
 func _update_loading_progress() -> void:
+    var finished_count: int = remote_asset_loads_completed + remote_asset_loads_failed
+    var all_finished: bool = remote_asset_loads_total > 0 and finished_count >= remote_asset_loads_total
+
     if is_instance_valid(load_progress_bar):
         load_progress_bar.max_value = maxf(1.0, float(remote_asset_loads_total))
-        load_progress_bar.value = remote_asset_loads_completed + remote_asset_loads_failed
+        load_progress_bar.value = finished_count
+
     if is_instance_valid(load_progress_label):
-        load_progress_label.text = "LOADING ASSETS  %d / %d" % [remote_asset_loads_completed + remote_asset_loads_failed, remote_asset_loads_total]
-    if remote_asset_loads_completed + remote_asset_loads_failed >= remote_asset_loads_total and remote_asset_loads_total > 0:
-        if is_instance_valid(load_progress_label):
+        if all_finished:
             if remote_asset_loads_failed == 0:
-                load_progress_label.text = "ALL ASSETS LOADED  •  CHARACTER SELECTED BELOW"
+                load_progress_label.text = "CITY READY  •  ALL MODELS LOADED"
             else:
-                load_progress_label.text = "%d ASSETS FAILED  •  FALLBACK MODE ACTIVE" % remote_asset_loads_failed
-        if is_instance_valid(start_game_button):
-            start_game_button.disabled = false
-            start_game_button.text = "START NEW GAME" if remote_asset_loads_failed == 0 else "START (SOME ASSETS MISSING)"
-        if is_instance_valid(continue_button):
-            continue_button.disabled = not FileAccess.file_exists("user://carolina_cowboys_save.cfg")
+                load_progress_label.text = "%d MODELS UNAVAILABLE  •  USING BUILT-IN FALLBACKS" % remote_asset_loads_failed
+        else:
+            load_progress_label.text = "CITY MODELS %d / %d  •  YOU CAN PLAY NOW" % [finished_count, remote_asset_loads_total]
+
+    # Never hold the player at the title screen while optional network assets
+    # download. The built-in collision-safe world and character are ready first;
+    # downloaded models replace their fallbacks as each asset finishes.
+    if is_instance_valid(start_game_button):
+        start_game_button.disabled = false
+        start_game_button.text = "START NEW GAME" if all_finished and remote_asset_loads_failed == 0 else "PLAY NOW"
+
+    if is_instance_valid(continue_button):
+        continue_button.disabled = not FileAccess.file_exists("user://carolina_cowboys_save.cfg")
 
 func _load_remote_asset(asset_key: String, url: String) -> void:
     var cache_path := "user://carolina_assets/%s.glb" % asset_key
@@ -1321,14 +1493,10 @@ func _register_remote_asset(asset_key: String, bytes: PackedByteArray) -> bool:
 func _replace_city_buildings() -> void:
     if city_building_specs.is_empty():
         return
-    for old_root in city_building_roots:
-        if is_instance_valid(old_root):
-            old_root.queue_free()
-    city_building_roots.clear()
-    for old_root in remote_city_roots:
-        if is_instance_valid(old_root):
-            old_root.queue_free()
-    remote_city_roots.clear()
+
+    # Build the replacement set first. This keeps the existing blockout visible
+    # until each imported model has usable geometry and a correctly fitted collider.
+    var replacement_roots: Array[Node3D] = []
     for spec in city_building_specs:
         var kind: String = str(spec["kind"])
         if not remote_asset_scenes.has(kind):
@@ -1340,30 +1508,85 @@ func _replace_city_buildings() -> void:
                 kind = "red_brick_cottage"
             else:
                 continue
+
         var packed: PackedScene = remote_asset_scenes[kind]
         var model := packed.instantiate() as Node3D
         if model == null:
             continue
-        var model_scale: float = float(spec["scale"])
-        var model_height: float = 1.88 * model_scale
-        if kind == "realistic_house":
-            model_height = 1.89 * model_scale
-        elif kind == "red_brick_cottage":
-            model_height = 1.90 * model_scale
+
+        var model_bounds: AABB = _get_model_local_bounds(model)
+        if model_bounds.size.x <= 0.001 or model_bounds.size.y <= 0.001 or model_bounds.size.z <= 0.001:
+            push_warning("Skipping city asset with invalid mesh bounds: %s" % kind)
+            model.free()
+            continue
+
+        var target_width: float = float(spec["width"])
+        var target_depth: float = float(spec["depth"])
+        var target_height: float = float(spec["height"])
+        # Preserve each asset's proportions. Fit its real mesh bounds inside
+        # the lot envelope instead of guessing scale from the asset filename.
+        var fit_scale: float = minf(
+            target_height / model_bounds.size.y,
+            minf(target_width / model_bounds.size.x, target_depth / model_bounds.size.z)
+        )
+        fit_scale = clampf(fit_scale, 0.001, 100.0)
+        var fitted_size: Vector3 = model_bounds.size * fit_scale
+
         var root := StaticBody3D.new()
-        root.name = "Realistic_" + kind
-        var lot_position: Vector3 = spec["position"]
-        root.position = lot_position + Vector3(0, model_height * 0.5, 0)
+        root.name = "CityBuilding_" + kind
+        root.position = spec["position"]
         root.rotation.y = float(spec["yaw"])
-        add_child(root)
-        model.scale = Vector3.ONE * model_scale
+        model.scale = Vector3.ONE * fit_scale
+        model.position = Vector3(
+            -(model_bounds.position.x + model_bounds.size.x * 0.5) * fit_scale,
+            -model_bounds.position.y * fit_scale,
+            -(model_bounds.position.z + model_bounds.size.z * 0.5) * fit_scale
+        )
         root.add_child(model)
+
         var collision := CollisionShape3D.new()
         var collision_shape := BoxShape3D.new()
-        collision_shape.size = Vector3(float(spec["width"]), model_height, float(spec["depth"]))
+        collision_shape.size = fitted_size
         collision.shape = collision_shape
+        collision.position.y = fitted_size.y * 0.5
         root.add_child(collision)
-        remote_city_roots.append(root)
+        replacement_roots.append(root)
+
+    if replacement_roots.is_empty():
+        push_warning("No city building assets produced valid geometry; keeping current blockout.")
+        return
+
+    for old_root in city_building_roots:
+        if is_instance_valid(old_root):
+            old_root.queue_free()
+    city_building_roots.clear()
+    for old_root in remote_city_roots:
+        if is_instance_valid(old_root):
+            old_root.queue_free()
+    remote_city_roots.clear()
+
+    for replacement_root in replacement_roots:
+        add_child(replacement_root)
+        remote_city_roots.append(replacement_root)
+
+
+func _get_model_local_bounds(model: Node3D) -> AABB:
+    var combined_bounds := AABB()
+    var has_bounds := false
+    var inverse_root: Transform3D = model.global_transform.affine_inverse()
+    var mesh_nodes: Array[MeshInstance3D] = []
+    _collect_character_meshes(model, mesh_nodes)
+    for mesh_node in mesh_nodes:
+        if mesh_node.mesh == null:
+            continue
+        var relative_transform: Transform3D = inverse_root * mesh_node.global_transform
+        var mesh_bounds: AABB = _transform_character_bounds(mesh_node.get_aabb(), relative_transform)
+        if not has_bounds:
+            combined_bounds = mesh_bounds
+            has_bounds = true
+        else:
+            combined_bounds = combined_bounds.merge(mesh_bounds)
+    return combined_bounds
 
 func _apply_realistic_characters() -> void:
     _refresh_player_character()
@@ -1562,6 +1785,18 @@ func _build_storefronts() -> void:
             _make_box(self, p + Vector3(4.45, 1.65, -4.12), Vector3(0.12, 2.5, 0.16), Color(0.76, 0.72, 0.62), false, "StoreFrame")
             _make_box(self, p + Vector3(2.75, 1.25, -4.2), Vector3(1.15, 2.1, 0.20), Color(0.20, 0.24, 0.25), false, "StoreDoor")
             _make_box(self, p + Vector3(0, 0.12, -5.3), Vector3(12.0, 0.22, 2.0), Color(0.48, 0.47, 0.43), false, "StoreEntry")
+        else:
+            # Imported storefronts are visual-only GLBs; give each a reliable
+            # gameplay collider so players and vehicles cannot pass through it.
+            var shop_collision_body := StaticBody3D.new()
+            shop_collision_body.name = "StorefrontCollision"
+            shop_collision_body.position = p + Vector3(0.0, 2.5, 0.0)
+            var shop_collision := CollisionShape3D.new()
+            var shop_collision_shape := BoxShape3D.new()
+            shop_collision_shape.size = Vector3(11.0, 5.0, 8.0)
+            shop_collision.shape = shop_collision_shape
+            shop_collision_body.add_child(shop_collision)
+            add_child(shop_collision_body)
         var label := Label3D.new()
         label.text = str(shop["name"])
         label.position = p + Vector3(0, 3.23, -4.25)
@@ -1657,7 +1892,7 @@ func _notification(what: int) -> void:
 
 
 func _build_bank() -> void:
-    var bank_position := Vector3(0, 0, 34)
+    var bank_position := Vector3(45.0, 0.0, 45.0)
     _make_box(self, bank_position + Vector3(0, 3.0, 0), Vector3(16, 6, 11), Color(0.24, 0.28, 0.34), true, "CarolinaBank")
     _make_box(self, bank_position + Vector3(0, 5.2, -5.62), Vector3(16.2, 1.0, 0.22), Color(0.78, 0.68, 0.42), false, "BankSign")
     var sign := Label3D.new()
@@ -1679,7 +1914,7 @@ func _build_bank() -> void:
     add_child(atm_label)
 
 func _use_bank() -> void:
-    if in_car or player.global_position.distance_to(Vector3(0, 0, 34)) > 12.0:
+    if in_car or player.global_position.distance_to(Vector3(45.0, 0.0, 45.0)) > 12.0:
         _status("Go to Carolina Community Bank to use the ATM")
         return
     if cash > 0:

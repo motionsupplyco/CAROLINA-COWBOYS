@@ -9,31 +9,39 @@ const JOYSTICK_RADIUS: float = 62.0
 
 func _ready() -> void:
     custom_minimum_size = Vector2(160, 160)
-    mouse_filter = Control.MOUSE_FILTER_STOP
+    mouse_filter = Control.MOUSE_FILTER_IGNORE
+    set_process_input(false)
     queue_redraw()
 
-func _gui_input(event: InputEvent) -> void:
+# Read raw viewport coordinates and explicitly convert them into this
+# Control's local space. This avoids relying on GUI-event coordinate
+# behavior that can differ between touch and mouse input on mobile.
+func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
-        if event.pressed and active_touch == -1:
+        var touch_local: Vector2 = _to_local_position(event.position)
+        if event.pressed and active_touch == -1 and Rect2(Vector2.ZERO, size).has_point(touch_local):
             active_touch = event.index
-            _update_stick(event.position)
+            _update_stick(touch_local)
         elif not event.pressed and event.index == active_touch:
             active_touch = -1
             _reset_stick()
     elif event is InputEventScreenDrag and event.index == active_touch:
-        _update_stick(event.position)
+        _update_stick(_to_local_position(event.position))
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-        mouse_active = event.pressed
-        if mouse_active:
-            _update_stick(event.position)
-        else:
+        var mouse_local: Vector2 = _to_local_position(event.position)
+        if event.pressed and Rect2(Vector2.ZERO, size).has_point(mouse_local):
+            mouse_active = true
+            _update_stick(mouse_local)
+        elif not event.pressed and mouse_active:
+            mouse_active = false
             _reset_stick()
     elif event is InputEventMouseMotion and mouse_active:
-        _update_stick(event.position)
+        _update_stick(_to_local_position(event.position))
+
+func _to_local_position(viewport_position: Vector2) -> Vector2:
+    return get_global_transform_with_canvas().affine_inverse() * viewport_position
 
 func _update_stick(local_position: Vector2) -> void:
-    # Control GUI input positions are already local to this joystick.
-    # Subtracting global_position here made the stick pin to an edge on phones.
     var center: Vector2 = size * 0.5
     var offset: Vector2 = local_position - center
     var distance: float = offset.length()
@@ -50,6 +58,13 @@ func _update_stick(local_position: Vector2) -> void:
 func _reset_stick() -> void:
     value = Vector2.ZERO
     knob_position = Vector2.ZERO
+    queue_redraw()
+
+func set_external_value(next_value: Vector2) -> void:
+    value = next_value
+    if value.length() > 1.0:
+        value = value.normalized()
+    knob_position = value * JOYSTICK_RADIUS
     queue_redraw()
 
 func _draw() -> void:
