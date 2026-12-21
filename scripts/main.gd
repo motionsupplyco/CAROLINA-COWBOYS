@@ -164,9 +164,45 @@ func _build_car() -> void:
     add_child(car)
     _make_box(car, Vector3(0, 0.45, 0), Vector3(2.2, 0.8, 4.1), Color(0.62, 0.08, 0.07), false, "CarBody")
     _make_box(car, Vector3(0, 1.05, -0.15), Vector3(1.75, 0.75, 2.0), Color(0.12, 0.20, 0.25), false, "CarCab")
+    _make_box(car, Vector3(0, 1.48, -0.15), Vector3(1.72, 0.08, 1.9), Color(0.08, 0.13, 0.16), false, "Windshield")
+    _make_box(car, Vector3(-0.78, 1.04, -0.15), Vector3(0.06, 0.55, 1.7), Color(0.12, 0.22, 0.27), false, "LeftWindow")
+    _make_box(car, Vector3(0.78, 1.04, -0.15), Vector3(0.06, 0.55, 1.7), Color(0.12, 0.22, 0.27), false, "RightWindow")
     for side in [-1.0, 1.0]:
         for front_back in [-1.0, 1.0]:
-            _make_box(car, Vector3(side * 1.05, 0.15, front_back * 1.25), Vector3(0.38, 0.65, 0.75), Color(0.025, 0.025, 0.028), false, "Wheel")
+            _make_wheel(car, Vector3(side * 1.08, 0.30, front_back * 1.28))
+        _make_box(car, Vector3(side * 0.72, 0.48, -2.06), Vector3(0.38, 0.20, 0.08), Color(0.96, 0.88, 0.65), false, "Headlight")
+        _make_box(car, Vector3(side * 0.72, 0.50, 2.06), Vector3(0.38, 0.22, 0.08), Color(0.72, 0.035, 0.025), false, "TailLight")
+
+
+func _make_wheel(parent: Node3D, wheel_position: Vector3) -> void:
+    var wheel := MeshInstance3D.new()
+    wheel.name = "RubberTire"
+    var cylinder := CylinderMesh.new()
+    cylinder.top_radius = 0.36
+    cylinder.bottom_radius = 0.36
+    cylinder.height = 0.28
+    wheel.mesh = cylinder
+    wheel.position = wheel_position
+    wheel.rotation.z = PI * 0.5
+    var tire_material := StandardMaterial3D.new()
+    tire_material.albedo_color = Color(0.018, 0.019, 0.021)
+    tire_material.roughness = 0.94
+    wheel.material_override = tire_material
+    parent.add_child(wheel)
+    var rim := MeshInstance3D.new()
+    var rim_mesh := CylinderMesh.new()
+    rim_mesh.top_radius = 0.18
+    rim_mesh.bottom_radius = 0.18
+    rim_mesh.height = 0.292
+    rim.mesh = rim_mesh
+    rim.position = wheel_position
+    rim.rotation.z = PI * 0.5
+    var rim_material := StandardMaterial3D.new()
+    rim_material.albedo_color = Color(0.48, 0.49, 0.50)
+    rim_material.metallic = 0.78
+    rim_material.roughness = 0.32
+    rim.material_override = rim_material
+    parent.add_child(rim)
 
 func _build_hud() -> void:
     var layer := CanvasLayer.new()
