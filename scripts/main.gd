@@ -31,6 +31,10 @@ var player_right_leg: MeshInstance3D
 var player_left_arm: MeshInstance3D
 var player_right_arm: MeshInstance3D
 var walk_cycle := 0.0
+var sun: DirectionalLight3D
+var asphalt_material: StandardMaterial3D
+var sidewalk_material: StandardMaterial3D
+var ground_material: StandardMaterial3D
 
 func _ready() -> void:
     _setup_input()
@@ -70,26 +74,55 @@ func _build_world() -> void:
     var sky := Sky.new()
     sky.sky_material = ProceduralSkyMaterial.new()
     environment.sky = sky
-    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    environment.ambient_light_color = Color(0.72, 0.78, 0.88)
-    environment.ambient_light_energy = 0.8
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+    environment.ambient_light_energy = 0.72
+    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    environment.tonemap_exposure = 1.05
+    environment.tonemap_white = 5.0
+    environment.fog_enabled = true
+    environment.fog_light_color = Color(0.68, 0.74, 0.82)
+    environment.fog_density = 0.0018
+    environment.glow_enabled = true
+    environment.glow_intensity = 0.35
     environment_node.environment = environment
     add_child(environment_node)
 
-    _make_box(self, Vector3(0, -0.6, 0), Vector3(320, 1, 320), Color(0.20, 0.34, 0.20), true, "Ground")
-    _make_box(self, Vector3(0, -0.02, 0), Vector3(320, 0.12, 18), Color(0.075, 0.08, 0.09), false, "MainRoad")
-    _make_box(self, Vector3(0, -0.02, 0), Vector3(18, 0.12, 320), Color(0.075, 0.08, 0.09), false, "CrossRoad")
-    _make_box(self, Vector3(0, 0.02, 10.2), Vector3(320, 0.18, 2.4), Color(0.42, 0.42, 0.40), false, "NorthSidewalk")
-    _make_box(self, Vector3(0, 0.02, -10.2), Vector3(320, 0.18, 2.4), Color(0.42, 0.42, 0.40), false, "SouthSidewalk")
-    _make_box(self, Vector3(10.2, 0.02, 0), Vector3(2.4, 0.18, 320), Color(0.42, 0.42, 0.40), false, "EastSidewalk")
-    _make_box(self, Vector3(-10.2, 0.02, 0), Vector3(2.4, 0.18, 320), Color(0.42, 0.42, 0.40), false, "WestSidewalk")
+    sun = DirectionalLight3D.new()
+    sun.name = "CarolinaSun"
+    sun.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
+    sun.light_color = Color(1.0, 0.91, 0.78)
+    sun.light_energy = 1.15
+    sun.shadow_enabled = true
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+    sun.directional_shadow_max_distance = 110.0
+    add_child(sun)
+
+    ground_material = _surface_material(Color(0.20, 0.25, 0.18), 0.96, 0.035, 0.9)
+    asphalt_material = _surface_material(Color(0.075, 0.082, 0.09), 0.94, 0.018, 0.45)
+    sidewalk_material = _surface_material(Color(0.39, 0.39, 0.37), 0.9, 0.025, 0.35)
+    var ground_mesh := _make_box(self, Vector3(0, -0.6, 0), Vector3(320, 1, 320), Color.WHITE, true, "Ground")
+    ground_mesh.material_override = ground_material
+    var main_road := _make_box(self, Vector3(0, -0.02, 0), Vector3(320, 0.12, 18), Color.WHITE, false, "MainRoad")
+    main_road.material_override = asphalt_material
+    var cross_road := _make_box(self, Vector3(0, -0.02, 0), Vector3(18, 0.12, 320), Color.WHITE, false, "CrossRoad")
+    cross_road.material_override = asphalt_material
+    for sidewalk_spec in [
+        [Vector3(0, 0.02, 10.2), Vector3(320, 0.18, 2.4)],
+        [Vector3(0, 0.02, -10.2), Vector3(320, 0.18, 2.4)],
+        [Vector3(10.2, 0.02, 0), Vector3(2.4, 0.18, 320)],
+        [Vector3(-10.2, 0.02, 0), Vector3(2.4, 0.18, 320)]
+    ]:
+        var sidewalk := _make_box(self, sidewalk_spec[0], sidewalk_spec[1], Color.WHITE, false, "Sidewalk")
+        sidewalk.material_override = sidewalk_material
 
     for x in range(-120, 121, 30):
         if x != 0:
-            _make_box(self, Vector3(x, -0.02, 0), Vector3(10, 0.12, 320), Color(0.085, 0.09, 0.10), false, "Street")
+            var side_road := _make_box(self, Vector3(x, -0.02, 0), Vector3(10, 0.12, 320), Color.WHITE, false, "Street")
+            side_road.material_override = asphalt_material
     for z in range(-120, 121, 30):
         if z != 0:
-            _make_box(self, Vector3(0, -0.02, z), Vector3(320, 0.12, 10), Color(0.085, 0.09, 0.10), false, "Street")
+            var cross_street := _make_box(self, Vector3(0, -0.02, z), Vector3(320, 0.12, 10), Color.WHITE, false, "Street")
+            cross_street.material_override = asphalt_material
 
     for i in range(-140, 141, 12):
         _make_box(self, Vector3(i, 0.05, 0), Vector3(5, 0.025, 0.22), Color(0.9, 0.82, 0.58), false, "LaneMark")
@@ -183,6 +216,29 @@ func _build_player() -> void:
     camera.current = true
     camera_pivot.add_child(camera)
 
+
+func _surface_material(base_color: Color, roughness_value: float, noise_frequency: float, bump_amount: float) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = base_color
+    material.roughness = roughness_value
+    material.metallic = 0.0
+    var noise := FastNoiseLite.new()
+    noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+    noise.frequency = noise_frequency
+    noise.fractal_octaves = 3
+    noise.fractal_gain = 0.55
+    var noise_texture := NoiseTexture2D.new()
+    noise_texture.noise = noise
+    noise_texture.width = 512
+    noise_texture.height = 512
+    noise_texture.seamless = true
+    material.albedo_texture = noise_texture
+    material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+    if bump_amount > 0.0:
+        material.heightmap_enabled = true
+        material.heightmap_texture = noise_texture
+        material.heightmap_scale = bump_amount
+    return material
 
 func _mat(color: Color, roughness_value: float) -> StandardMaterial3D:
     var material := StandardMaterial3D.new()
