@@ -32,21 +32,34 @@ func _verify_assets() -> void:
             push_error("Godot generated no scene for " + asset_path)
             quit(1)
             return
-        var mesh_count := _count_meshes(generated)
+        _assign_scene_owner(generated, generated)
+        var packed := PackedScene.new()
+        var pack_error: Error = packed.pack(generated)
+        generated.free()
+        if pack_error != OK:
+            push_error("Godot could not pack " + asset_path + ": " + str(pack_error))
+            quit(1)
+            return
+        var instantiated := packed.instantiate()
+        if instantiated == null:
+            push_error("Godot could not instantiate packed model: " + asset_path)
+            quit(1)
+            return
+        var mesh_count := _count_meshes(instantiated)
         if mesh_count == 0:
-            push_error("Model contains no mesh instances: " + asset_path)
-            generated.free()
+            push_error("Packed model contains no mesh instances: " + asset_path)
+            instantiated.free()
             quit(1)
             return
         if asset_path.contains("pedestrian_"):
-            var animation_player := _find_animation_player(generated)
+            var animation_player := _find_animation_player(instantiated)
             if animation_player == null or animation_player.get_animation_list().size() < 2:
-                push_error("Rigged character is missing its walk/run animation clips: " + asset_path)
-                generated.free()
+                push_error("Packed rigged character is missing its walk/run animation clips: " + asset_path)
+                instantiated.free()
                 quit(1)
                 return
-        print("Verified GLB: ", asset_path, " | meshes: ", mesh_count)
-        generated.free()
+        print("Verified packed GLB: ", asset_path, " | meshes: ", mesh_count)
+        instantiated.free()
     print("All five high-detail CC0 GLB assets imported successfully.")
     quit(0)
 
@@ -64,3 +77,9 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
         if nested:
             return nested
     return null
+
+func _assign_scene_owner(node: Node, scene_root: Node) -> void:
+    for child in node.get_children():
+        child.owner = scene_root
+        _assign_scene_owner(child, scene_root)
+
