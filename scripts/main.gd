@@ -56,7 +56,6 @@ func _process(delta: float) -> void:
     if save_timer >= save_interval:
         save_timer = 0.0
         _save_game(false)
-    if camera_pivot:
     job_cooldown = maxf(0.0, job_cooldown - delta)
     _update_pedestrians(delta)
     _find_nearest_job()
