@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
     _update_needs(delta)
     _find_nearest_job()
     if status_label:
-        status_label.text = "CAROLINA COWBOYS   |   $%d   |   BANK $%d   |   %02d:%02d   |   %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), "DRIVING" if in_car else "ON FOOT"]
+        status_label.text = "CAROLINA COWBOYS   |   $%d   |   BANK $%d   |   %02d:%02d   |   HP %d   FOOD %d   WATER %d   |   WANTED %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), int(player_health), int(hunger), int(thirst), "★".repeat(wanted_level)]
     if prompt_label:
         prompt_label.text = "JOB: %s  •  tap WORK" % str(job_sites[nearby_job]["name"]) if nearby_job >= 0 else "Explore the city • find a marked workplace"
 
