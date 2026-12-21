@@ -1,6 +1,6 @@
 extends Node3D
 
-class VirtualJoystick extends Control:
+class CarolinaVirtualJoystick extends Control:
     var value: Vector2 = Vector2.ZERO
     var knob_position: Vector2 = Vector2.ZERO
     var active_touch: int = -1
@@ -66,7 +66,7 @@ const GRAVITY := 22.0
 const WALK_SPEED := 7.0
 const RUN_SPEED := 11.0
 
-var move_joystick: VirtualJoystick
+var move_joystick: CarolinaVirtualJoystick
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera: Camera3D
@@ -513,7 +513,7 @@ func _build_hud() -> void:
     status_label.add_theme_constant_override("shadow_offset_y", 1)
     root.add_child(status_label)
 
-    move_joystick = VirtualJoystick.new()
+    move_joystick = CarolinaVirtualJoystick.new()
     move_joystick.name = "MoveJoystick"
     move_joystick.anchor_left = 0.0
     move_joystick.anchor_right = 0.0
