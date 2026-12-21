@@ -947,6 +947,7 @@ func _toggle_car() -> void:
     if not in_car and player.global_position.distance_to(car_position) < 7.0:
         in_car = true
         car_speed = 0.0
+        player.velocity = Vector3.ZERO
         player.visible = false
         player.global_position = car_position + Vector3(0.0, 1.0, 0.0)
         camera_pivot.position = Vector3(0.0, 0.55, 0.0)
@@ -972,7 +973,7 @@ func _fire() -> void:
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     var shot_direction: Vector3 = -camera.global_transform.basis.z
     var closest_npc := -1
-    var closest_distance := 70.0
+    var closest_distance := 70.0 if hit.is_empty() else ray_start.distance_to(hit.position)
     for i in range(npcs.size()):
         var npc_node: Node3D = npcs[i]["node"]
         if not is_instance_valid(npc_node):
