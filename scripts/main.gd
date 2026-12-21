@@ -194,9 +194,8 @@ func _build_world() -> void:
             var width := rng.randf_range(11.0, 18.0)
             var depth := rng.randf_range(11.0, 18.0)
             var position := Vector3(x + rng.randf_range(-3.0, 3.0), height * 0.5, z + rng.randf_range(-3.0, 3.0))
-            var building_path := "res://assets/models/house.glb" if height < 18.0 else ("res://assets/models/office_tower.glb" if height > 28.0 else "res://assets/models/apartment_tower.glb")
-            var building_scale := rng.randf_range(5.0, 6.2)
-            var imported_building := _spawn_asset(self, building_path, Vector3(position.x, 0.0, position.z), Vector3.ONE * building_scale, rng.randf_range(-0.12, 0.12))
+            var building_path := "res://assets/models/b_small.glb" if height < 18.0 else ("res://assets/models/b_large.glb" if height > 28.0 else "res://assets/models/b_medium.glb")
+            var imported_building := _spawn_asset(self, building_path, Vector3(position.x, 0.0, position.z), Vector3.ONE, rng.randf_range(-0.12, 0.12))
             if imported_building == null:
                 _make_box(self, position, Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
                 for floor_index in range(1, int(height / 3.2)):
@@ -217,7 +216,10 @@ func _build_world() -> void:
     for index in range(12):
         var tree_x := -58.0 + float(index % 4) * 6.0
         var tree_z := 40.0 + float(index / 4) * 6.0
-        _make_tree(Vector3(tree_x, 0, tree_z))
+        var tree_position := Vector3(tree_x, 0, tree_z)
+        var imported_tree := _spawn_asset(self, "res://assets/models/tree1.glb", tree_position, Vector3.ONE * 2.0, rng.randf_range(-PI, PI))
+        if imported_tree == null:
+            _make_tree(tree_position)
     for index in range(-120, 121, 30):
         _make_lamp(Vector3(10.5, 0, index))
         _make_lamp(Vector3(index, 0, -10.5))
