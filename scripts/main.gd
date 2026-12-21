@@ -100,6 +100,21 @@ func _build_world() -> void:
     ground_material = _surface_material(Color(0.20, 0.25, 0.18), 0.96, 0.035, 0.9)
     asphalt_material = _surface_material(Color(0.075, 0.082, 0.09), 0.94, 0.018, 0.45)
     sidewalk_material = _surface_material(Color(0.39, 0.39, 0.37), 0.9, 0.025, 0.35)
+    var road_texture := load("res://assets/textures/road001_preview.png") as Texture2D
+    var concrete_texture := load("res://assets/textures/concrete012_preview.png") as Texture2D
+    var grass_texture := load("res://assets/textures/grass004_preview.png") as Texture2D
+    if road_texture:
+        asphalt_material.albedo_texture = road_texture
+        asphalt_material.albedo_color = Color(0.9, 0.9, 0.9)
+        asphalt_material.uv1_scale = Vector3(55.0, 4.0, 1.0)
+    if concrete_texture:
+        sidewalk_material.albedo_texture = concrete_texture
+        sidewalk_material.albedo_color = Color(0.9, 0.9, 0.9)
+        sidewalk_material.uv1_scale = Vector3(55.0, 2.0, 1.0)
+    if grass_texture:
+        ground_material.albedo_texture = grass_texture
+        ground_material.albedo_color = Color(0.9, 0.9, 0.9)
+        ground_material.uv1_scale = Vector3(100.0, 100.0, 1.0)
     var ground_mesh := _make_box(self, Vector3(0, -0.6, 0), Vector3(320, 1, 320), Color.WHITE, true, "Ground")
     ground_mesh.material_override = ground_material
     var main_road := _make_box(self, Vector3(0, -0.02, 0), Vector3(320, 0.12, 18), Color.WHITE, false, "MainRoad")
@@ -211,7 +226,10 @@ func _build_player() -> void:
     camera_pivot.position = Vector3(0, 1.45, 0)
     player.add_child(camera_pivot)
     camera = Camera3D.new()
-    camera.position = Vector3(0, 2.4, 6.8)
+    camera.position = Vector3(0, 2.65, 7.4)
+    camera.fov = 72.0
+    camera.near = 0.08
+    camera.far = 320.0
     camera.look_at(Vector3(0, 1.1, 0), Vector3.UP)
     camera.current = true
     camera_pivot.add_child(camera)
