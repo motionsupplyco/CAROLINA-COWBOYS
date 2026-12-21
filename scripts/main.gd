@@ -110,13 +110,13 @@ func _build_world() -> void:
     sky.sky_material = ProceduralSkyMaterial.new()
     environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    environment.ambient_light_energy = 0.72
+    environment.ambient_light_energy = 0.88
     environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    environment.tonemap_exposure = 1.05
+    environment.tonemap_exposure = 1.18
     environment.tonemap_white = 5.0
     environment.fog_enabled = true
     environment.fog_light_color = Color(0.68, 0.74, 0.82)
-    environment.fog_density = 0.0018
+    environment.fog_density = 0.0011
     environment.glow_enabled = true
     environment.glow_intensity = 0.35
     environment_node.environment = environment
@@ -200,7 +200,7 @@ func _build_world() -> void:
             if imported_building == null:
                 _make_box(self, position, Vector3(width, height, depth), colors[rng.randi_range(0, colors.size() - 1)], true, "Building")
                 for floor_index in range(1, int(height / 3.2)):
-                    _make_box(self, position + Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.24, 0.48, 0.58), false, "Windows")
+                    _make_box(self, position + Vector3(0, -height * 0.5 + floor_index * 3.1, -depth * 0.5 - 0.02), Vector3(width * 0.72, 0.8, 0.04), Color(0.075, 0.15, 0.19), false, "Windows")
 
     _spawn_asset(self, "res://assets/models/gas_station.glb", Vector3(48, 0, -48), Vector3(5.0, 5.0, 5.0))
     _spawn_asset(self, "res://assets/models/taxi.glb", Vector3(-8, 0, -5), Vector3(1.8, 1.8, 1.8), PI)
@@ -264,8 +264,8 @@ func _build_player() -> void:
     camera_pivot.position = Vector3(0, 1.45, 0)
     player.add_child(camera_pivot)
     camera = Camera3D.new()
-    camera.position = Vector3(0, 2.65, 7.4)
-    camera.fov = 72.0
+    camera.position = Vector3(0, 2.35, 6.6)
+    camera.fov = 68.0
     camera.near = 0.08
     camera.far = 320.0
     camera.look_at(Vector3(0, 1.1, 0), Vector3.UP)
