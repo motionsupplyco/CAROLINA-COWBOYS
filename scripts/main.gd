@@ -1442,14 +1442,10 @@ func _register_remote_asset(asset_key: String, bytes: PackedByteArray) -> bool:
 func _replace_city_buildings() -> void:
     if city_building_specs.is_empty():
         return
-    for old_root in city_building_roots:
-        if is_instance_valid(old_root):
-            old_root.queue_free()
-    city_building_roots.clear()
-    for old_root in remote_city_roots:
-        if is_instance_valid(old_root):
-            old_root.queue_free()
-    remote_city_roots.clear()
+
+    # Build the replacement set first. This keeps the existing blockout visible
+    # until each imported model has usable geometry and a correctly fitted collider.
+    var replacement_roots: Array[Node3D] = []
     for spec in city_building_specs:
         var kind: String = str(spec["kind"])
         if not remote_asset_scenes.has(kind):
@@ -1461,30 +1457,85 @@ func _replace_city_buildings() -> void:
                 kind = "red_brick_cottage"
             else:
                 continue
+
         var packed: PackedScene = remote_asset_scenes[kind]
         var model := packed.instantiate() as Node3D
         if model == null:
             continue
-        var model_scale: float = float(spec["scale"])
-        var model_height: float = 1.88 * model_scale
-        if kind == "realistic_house":
-            model_height = 1.89 * model_scale
-        elif kind == "red_brick_cottage":
-            model_height = 1.90 * model_scale
+
+        var model_bounds: AABB = _get_model_local_bounds(model)
+        if model_bounds.size.x <= 0.001 or model_bounds.size.y <= 0.001 or model_bounds.size.z <= 0.001:
+            push_warning("Skipping city asset with invalid mesh bounds: %s" % kind)
+            model.free()
+            continue
+
+        var target_width: float = float(spec["width"])
+        var target_depth: float = float(spec["depth"])
+        var target_height: float = float(spec["height"])
+        # Preserve each asset's proportions. Fit its real mesh bounds inside
+        # the lot envelope instead of guessing scale from the asset filename.
+        var fit_scale: float = minf(
+            target_height / model_bounds.size.y,
+            minf(target_width / model_bounds.size.x, target_depth / model_bounds.size.z)
+        )
+        fit_scale = clampf(fit_scale, 0.001, 100.0)
+        var fitted_size: Vector3 = model_bounds.size * fit_scale
+
         var root := StaticBody3D.new()
-        root.name = "Realistic_" + kind
-        var lot_position: Vector3 = spec["position"]
-        root.position = lot_position + Vector3(0, model_height * 0.5, 0)
+        root.name = "CityBuilding_" + kind
+        root.position = spec["position"]
         root.rotation.y = float(spec["yaw"])
-        add_child(root)
-        model.scale = Vector3.ONE * model_scale
+        model.scale = Vector3.ONE * fit_scale
+        model.position = Vector3(
+            -(model_bounds.position.x + model_bounds.size.x * 0.5) * fit_scale,
+            -model_bounds.position.y * fit_scale,
+            -(model_bounds.position.z + model_bounds.size.z * 0.5) * fit_scale
+        )
         root.add_child(model)
+
         var collision := CollisionShape3D.new()
         var collision_shape := BoxShape3D.new()
-        collision_shape.size = Vector3(float(spec["width"]), model_height, float(spec["depth"]))
+        collision_shape.size = fitted_size
         collision.shape = collision_shape
+        collision.position.y = fitted_size.y * 0.5
         root.add_child(collision)
-        remote_city_roots.append(root)
+        replacement_roots.append(root)
+
+    if replacement_roots.is_empty():
+        push_warning("No city building assets produced valid geometry; keeping current blockout.")
+        return
+
+    for old_root in city_building_roots:
+        if is_instance_valid(old_root):
+            old_root.queue_free()
+    city_building_roots.clear()
+    for old_root in remote_city_roots:
+        if is_instance_valid(old_root):
+            old_root.queue_free()
+    remote_city_roots.clear()
+
+    for replacement_root in replacement_roots:
+        add_child(replacement_root)
+        remote_city_roots.append(replacement_root)
+
+
+func _get_model_local_bounds(model: Node3D) -> AABB:
+    var combined_bounds := AABB()
+    var has_bounds := false
+    var inverse_root: Transform3D = model.global_transform.affine_inverse()
+    var mesh_nodes: Array[MeshInstance3D] = []
+    _collect_character_meshes(model, mesh_nodes)
+    for mesh_node in mesh_nodes:
+        if mesh_node.mesh == null:
+            continue
+        var relative_transform: Transform3D = inverse_root * mesh_node.global_transform
+        var mesh_bounds: AABB = _transform_character_bounds(mesh_node.get_aabb(), relative_transform)
+        if not has_bounds:
+            combined_bounds = mesh_bounds
+            has_bounds = true
+        else:
+            combined_bounds = combined_bounds.merge(mesh_bounds)
+    return combined_bounds
 
 func _apply_realistic_characters() -> void:
     _refresh_player_character()
