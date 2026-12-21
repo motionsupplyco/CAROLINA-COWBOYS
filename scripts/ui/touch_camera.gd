@@ -4,7 +4,7 @@ extends Node
 var camera_pivot: Node3D
 var look_finger: int = -1
 var previous_look: Vector2 = Vector2.ZERO
-var touch_start_ratio: float = 0.42
+var touch_start_ratio: float = 0.52
 var yaw_sensitivity: float = 0.006
 var pitch_sensitivity: float = 0.004
 var min_pitch: float = -0.85
