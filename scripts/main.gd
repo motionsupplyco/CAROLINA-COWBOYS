@@ -316,40 +316,40 @@ func _build_player() -> void:
     add_child(player)
 
     # Temporary fallback remains visible until the cached/downloaded rigged model is ready.
-    _make_capsule_part(player, Vector3(0, 1.18, 0), 0.36, 1.02, Color(0.10, 0.16, 0.25), "Jacket")
+    _make_capsule_part(player, Vector3(0, 0.98, 0), 0.30, 0.86, Color(0.10, 0.16, 0.25), "Jacket")
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
-    head_mesh.radius = 0.235
-    head_mesh.height = 0.47
+    head_mesh.radius = 0.19
+    head_mesh.height = 0.38
     head.mesh = head_mesh
-    head.position = Vector3(0, 1.88, 0)
+    head.position = Vector3(0, 1.54, 0)
     head.material_override = _mat(Color(0.40, 0.25, 0.18), 0.82)
     player.add_child(head)
     var hair := MeshInstance3D.new()
     var hair_mesh := SphereMesh.new()
-    hair_mesh.radius = 0.245
-    hair_mesh.height = 0.26
+    hair_mesh.radius = 0.20
+    hair_mesh.height = 0.21
     hair.mesh = hair_mesh
-    hair.position = Vector3(0, 2.04, 0.025)
+    hair.position = Vector3(0, 1.68, 0.025)
     hair.material_override = _mat(Color(0.035, 0.027, 0.022), 0.95)
     player.add_child(hair)
-    player_left_arm = _make_capsule_part(player, Vector3(-0.43, 1.18, 0), 0.115, 0.78, Color(0.40, 0.25, 0.18), "LeftArm")
-    player_right_arm = _make_capsule_part(player, Vector3(0.43, 1.18, 0), 0.115, 0.78, Color(0.40, 0.25, 0.18), "RightArm")
-    player_left_leg = _make_capsule_part(player, Vector3(-0.18, 0.48, 0), 0.145, 0.82, Color(0.09, 0.10, 0.13), "LeftLeg")
-    player_right_leg = _make_capsule_part(player, Vector3(0.18, 0.48, 0), 0.145, 0.82, Color(0.09, 0.10, 0.13), "RightLeg")
-    _make_character_part(player, Vector3(-0.18, 0.08, -0.08), Vector3(0.30, 0.15, 0.46), Color(0.025, 0.025, 0.03), "LeftShoe")
-    _make_character_part(player, Vector3(0.18, 0.08, -0.08), Vector3(0.30, 0.15, 0.46), Color(0.025, 0.025, 0.03), "RightShoe")
+    player_left_arm = _make_capsule_part(player, Vector3(-0.36, 0.98, 0), 0.095, 0.66, Color(0.40, 0.25, 0.18), "LeftArm")
+    player_right_arm = _make_capsule_part(player, Vector3(0.36, 0.98, 0), 0.095, 0.66, Color(0.40, 0.25, 0.18), "RightArm")
+    player_left_leg = _make_capsule_part(player, Vector3(-0.15, 0.39, 0), 0.12, 0.66, Color(0.09, 0.10, 0.13), "LeftLeg")
+    player_right_leg = _make_capsule_part(player, Vector3(0.15, 0.39, 0), 0.12, 0.66, Color(0.09, 0.10, 0.13), "RightLeg")
+    _make_character_part(player, Vector3(-0.15, 0.06, -0.07), Vector3(0.25, 0.12, 0.38), Color(0.025, 0.025, 0.03), "LeftShoe")
+    _make_character_part(player, Vector3(0.15, 0.06, -0.07), Vector3(0.25, 0.12, 0.38), Color(0.025, 0.025, 0.03), "RightShoe")
 
     var collision := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
-    capsule_shape.radius = 0.34
-    capsule_shape.height = 1.76
+    capsule_shape.radius = 0.30
+    capsule_shape.height = 1.62
     collision.shape = capsule_shape
-    collision.position.y = 0.88
+    collision.position.y = 0.81
     player.add_child(collision)
 
     camera_pivot = Node3D.new()
-    camera_pivot.position = Vector3(0, 1.32, 0)
+    camera_pivot.position = Vector3(0, 1.22, 0)
     player.add_child(camera_pivot)
     var camera_arm := SpringArm3D.new()
     camera_arm.name = "CameraCollisionBoom"
@@ -810,7 +810,7 @@ func _start_new_game() -> void:
     if is_instance_valid(player):
         player.visible = true
     if is_instance_valid(camera_pivot):
-        camera_pivot.position = Vector3(0.0, 1.32, 0.0)
+        camera_pivot.position = Vector3(0.0, 1.22, 0.0)
     job_cooldown = 0.0
     game_time_hours = 8.0
     wanted_level = 0
@@ -970,7 +970,7 @@ func _toggle_car() -> void:
         player.global_position = car_position + car.global_transform.basis.x * 2.5 + Vector3(0, 0.2, 0)
         player.velocity = Vector3.ZERO
         player.visible = true
-        camera_pivot.position = Vector3(0.0, 1.32, 0.0)
+        camera_pivot.position = Vector3(0.0, 1.22, 0.0)
         _status("Exited vehicle")
     else:
         _status("Walk closer to the red car")
