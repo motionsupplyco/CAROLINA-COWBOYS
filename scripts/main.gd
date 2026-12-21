@@ -861,13 +861,23 @@ func _start_new_game() -> void:
         player.global_position = saved_player_position
         player.velocity = Vector3.ZERO
         player.rotation.y = 0.0
+    if is_instance_valid(camera_pivot):
+        camera_pivot.rotation = Vector3.ZERO
+    _save_game(false)
     _begin_game()
 
 
 func _continue_game() -> void:
     _load_game()
+    car_position = saved_car_position
+    if is_instance_valid(car):
+        car.position = car_position
+        car.rotation.y = car_yaw
     if is_instance_valid(player):
         player.global_position = saved_player_position
+        player.velocity = Vector3.ZERO
+    if is_instance_valid(camera_pivot):
+        camera_pivot.rotation = Vector3.ZERO
     _begin_game()
 
 
@@ -1256,10 +1266,20 @@ func _spawn_pedestrians() -> void:
     var outfits := [Color(0.15, 0.24, 0.42), Color(0.45, 0.16, 0.12), Color(0.18, 0.34, 0.22), Color(0.34, 0.25, 0.40), Color(0.62, 0.42, 0.18)]
     var starts := [Vector3(4, 0, 13), Vector3(-5, 0, -13), Vector3(13, 0, 5), Vector3(-13, 0, -5), Vector3(5, 0, 25), Vector3(-25, 0, 5)]
     for i in range(starts.size()):
-        var npc := Node3D.new()
+        var npc := CharacterBody3D.new()
         npc.name = "Pedestrian_%02d" % i
         npc.position = starts[i]
+        npc.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+        npc.floor_snap_length = 0.22
+        npc.safe_margin = 0.035
         add_child(npc)
+        var npc_collision := CollisionShape3D.new()
+        var npc_capsule := CapsuleShape3D.new()
+        npc_capsule.radius = 0.31
+        npc_capsule.height = 1.78
+        npc_collision.shape = npc_capsule
+        npc_collision.position.y = 0.89
+        npc.add_child(npc_collision)
         var body := MeshInstance3D.new()
         var body_mesh := CapsuleMesh.new()
         body_mesh.radius = 0.34
@@ -1292,18 +1312,38 @@ func _update_pedestrians(delta: float) -> void:
         if not is_instance_valid(npc):
             continue
         var target: Vector3 = data["target"]
-        var direction: Vector3 = target - npc.position
+        var direction: Vector3 = target - npc.global_position
         direction.y = 0.0
-        if direction.length() < 1.0:
+        if direction.length() < 1.2:
             data["target"] = Vector3(randf_range(-24, 24), 0, randf_range(-24, 24))
-            data["speed"] = 1.0 + randf_range(0.0, 0.7)
+            data["speed"] = randf_range(1.15, 1.8)
             npcs[i] = data
+            npc.velocity.x = 0.0
+            npc.velocity.z = 0.0
         else:
             var step: Vector3 = direction.normalized()
-            npc.position += step * float(data["speed"]) * delta
+            npc.velocity.x = step.x * float(data["speed"])
+            npc.velocity.z = step.z * float(data["speed"])
+            if npc.is_on_floor():
+                npc.velocity.y = 0.0
+            else:
+                npc.velocity.y -= GRAVITY * delta
             npc.rotation.y = atan2(-step.x, -step.z)
             var npc_animation: AnimationPlayer = data.get("animation_player") as AnimationPlayer
             _set_character_animation(npc_animation, "walk")
+        npc.move_and_slide()
+        # If a building or another solid object blocks the route, choose a
+        # nearby detour instead of leaving the pedestrian pushing into a wall.
+        if npc.get_slide_collision_count() > 0:
+            var collision := npc.get_last_slide_collision()
+            if collision and absf(collision.get_normal().y) < 0.65:
+                var normal := collision.get_normal()
+                var side := Vector3(-normal.z, 0.0, normal.x)
+                var detour := npc.global_position + normal * 5.0 + side * randf_range(-7.0, 7.0)
+                detour.x = clampf(detour.x, -26.0, 26.0)
+                detour.z = clampf(detour.z, -26.0, 26.0)
+                data["target"] = detour
+                npcs[i] = data
 
 
 func _start_remote_asset_pipeline() -> void:
