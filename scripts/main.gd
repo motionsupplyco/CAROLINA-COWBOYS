@@ -17,6 +17,11 @@ var car_speed := 0.0
 var in_car := false
 var running := false
 var cash := 500
+var bank_balance := 2500
+var save_timer := 0.0
+var save_interval := 20.0
+var saved_player_position := Vector3(0, 1.0, 5.0)
+var saved_car_position := Vector3(7.0, 0.0, -5.0)
 var look_finger := -1
 var previous_look := Vector2.ZERO
 var fire_wait := 0.0
@@ -37,21 +42,26 @@ var sidewalk_material: StandardMaterial3D
 var ground_material: StandardMaterial3D
 
 func _ready() -> void:
+    _load_game()
     _setup_input()
     _build_world()
     _build_player()
     _build_car()
     _build_hud()
-    _status("Welcome to the city")
+    _status("Welcome back to the city")
 
 func _process(delta: float) -> void:
     fire_wait = maxf(0.0, fire_wait - delta)
+    save_timer += delta
+    if save_timer >= save_interval:
+        save_timer = 0.0
+        _save_game()
     if camera_pivot:
     job_cooldown = maxf(0.0, job_cooldown - delta)
     _update_pedestrians(delta)
     _find_nearest_job()
     if status_label:
-        status_label.text = "CAROLINA COWBOYS   |   $%d   |   %s" % [cash, "DRIVING" if in_car else "ON FOOT"]
+        status_label.text = "CAROLINA COWBOYS   |   CASH $%d   |   BANK $%d   |   %s" % [cash, bank_balance, "DRIVING" if in_car else "ON FOOT"]
     if prompt_label:
         prompt_label.text = "JOB: %s  •  tap WORK" % str(job_sites[nearby_job]["name"]) if nearby_job >= 0 else "Explore the city • find a marked workplace"
 
@@ -185,7 +195,7 @@ func _build_world() -> void:
 func _build_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
-    player.position = Vector3(0, 1.0, 5.0)
+    player.position = saved_player_position
     add_child(player)
 
     # Rounded character silhouette while we replace the prototype with a full rigged asset.
@@ -291,6 +301,7 @@ func _make_character_part(parent: Node3D, position: Vector3, size: Vector3, colo
 func _build_car() -> void:
     car = Node3D.new()
     car.name = "RedCar"
+    car_position = saved_car_position
     car.position = car_position
     add_child(car)
     var imported_car := _spawn_asset(car, "res://assets/models/car.glb", Vector3.ZERO, Vector3(1.8, 1.8, 1.8))
@@ -375,6 +386,7 @@ func _build_hud() -> void:
     _add_action_button(root, "FIRE", Vector2(-96, -246), Callable(self, "_fire"))
     _add_action_button(root, "CAR", Vector2(-96, -42), Callable(self, "_toggle_car"))
     _add_action_button(root, "WORK", Vector2(-96, -314), Callable(self, "_do_job"))
+    _add_action_button(root, "SAVE", Vector2(-96, -382), Callable(self, "_save_game"))
     prompt_label = Label.new()
     prompt_label.anchor_left = 0.5
     prompt_label.anchor_right = 0.5
@@ -510,7 +522,7 @@ func _do_job() -> void:
 
 func _status(message: String) -> void:
     if status_label:
-        status_label.text = "CAROLINA COWBOYS   |   $%d   |   %s" % [cash, message]
+        status_label.text = "CAROLINA COWBOYS   |   CASH $%d   |   BANK $%d   |   %s" % [cash, bank_balance, message]
 
 func _make_box(parent: Node, position: Vector3, size: Vector3, color: Color, solid: bool, object_name: String) -> MeshInstance3D:
     var holder: Node3D
@@ -697,3 +709,49 @@ func _unhandled_input(event: InputEvent) -> void:
     elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
         camera_pivot.rotation.y -= event.relative.x * 0.006
         camera_pivot.rotation.x = clampf(camera_pivot.rotation.x - event.relative.y * 0.004, -0.85, 0.25)
+
+
+func _load_game() -> void:
+    var config := ConfigFile.new()
+    var error := config.load("user://carolina_cowboys_save.cfg")
+    if error != OK:
+        return
+    cash = int(config.get_value("player", "cash", cash))
+    bank_balance = int(config.get_value("player", "bank_balance", bank_balance))
+    var px: float = float(config.get_value("player", "x", saved_player_position.x))
+    var py: float = float(config.get_value("player", "y", saved_player_position.y))
+    var pz: float = float(config.get_value("player", "z", saved_player_position.z))
+    saved_player_position = Vector3(px, maxf(py, 1.0), pz)
+    var cx: float = float(config.get_value("vehicle", "x", saved_car_position.x))
+    var cy: float = float(config.get_value("vehicle", "y", saved_car_position.y))
+    var cz: float = float(config.get_value("vehicle", "z", saved_car_position.z))
+    saved_car_position = Vector3(cx, cy, cz)
+    car_yaw = float(config.get_value("vehicle", "yaw", car_yaw))
+    job_cooldown = maxf(0.0, float(config.get_value("player", "job_cooldown", 0.0)))
+
+func _save_game() -> void:
+    var config := ConfigFile.new()
+    config.set_value("player", "cash", cash)
+    config.set_value("player", "bank_balance", bank_balance)
+    config.set_value("player", "job_cooldown", job_cooldown)
+    if is_instance_valid(player):
+        config.set_value("player", "x", player.global_position.x)
+        config.set_value("player", "y", player.global_position.y)
+        config.set_value("player", "z", player.global_position.z)
+    else:
+        config.set_value("player", "x", saved_player_position.x)
+        config.set_value("player", "y", saved_player_position.y)
+        config.set_value("player", "z", saved_player_position.z)
+    config.set_value("vehicle", "x", car_position.x)
+    config.set_value("vehicle", "y", car_position.y)
+    config.set_value("vehicle", "z", car_position.z)
+    config.set_value("vehicle", "yaw", car_yaw)
+    var error := config.save("user://carolina_cowboys_save.cfg")
+    if error == OK:
+        _status("Game saved")
+    else:
+        _status("Save failed: %s" % error)
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+        _save_game()
