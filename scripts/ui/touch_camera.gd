@@ -14,8 +14,10 @@ func configure(target_pivot: Node3D) -> void:
     camera_pivot = target_pivot
 
 func _unhandled_input(event: InputEvent) -> void:
+    if not is_instance_valid(camera_pivot):
+        return
     if event is InputEventScreenTouch:
-        if event.pressed and event.position.x > get_viewport().get_visible_rect().size.x * touch_start_ratio:
+        if event.pressed and look_finger == -1 and event.position.x > get_viewport().get_visible_rect().size.x * touch_start_ratio:
             look_finger = event.index
             previous_look = event.position
         elif not event.pressed and event.index == look_finger:
