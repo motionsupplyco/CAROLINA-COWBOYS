@@ -600,10 +600,13 @@ func _build_start_menu() -> void:
     panel.anchor_right = 0.5
     panel.anchor_top = 0.5
     panel.anchor_bottom = 0.5
-    panel.offset_left = -270.0
-    panel.offset_right = 270.0
-    panel.offset_top = -285.0
-    panel.offset_bottom = 285.0
+    var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+    var panel_width: float = minf(540.0, maxf(300.0, viewport_size.x - 24.0))
+    var panel_height: float = minf(620.0, maxf(420.0, viewport_size.y - 24.0))
+    panel.offset_left = -panel_width * 0.5
+    panel.offset_right = panel_width * 0.5
+    panel.offset_top = -panel_height * 0.5
+    panel.offset_bottom = panel_height * 0.5
     var panel_style := StyleBoxFlat.new()
     panel_style.bg_color = Color(0.055, 0.075, 0.105, 0.98)
     panel_style.border_color = Color(0.72, 0.57, 0.31, 0.95)
@@ -617,7 +620,7 @@ func _build_start_menu() -> void:
     start_menu_layer.add_child(panel)
 
     var stack := VBoxContainer.new()
-    stack.add_theme_constant_override("separation", 16)
+    stack.add_theme_constant_override("separation", 10)
     panel.add_child(stack)
 
     var title := Label.new()
@@ -652,12 +655,13 @@ func _build_start_menu() -> void:
     character_row.add_child(character_buttons)
     var male_button := Button.new()
     male_button.text = "MALE"
-    male_button.custom_minimum_size = Vector2(142, 58)
+    var character_button_width: float = clampf((get_viewport().get_visible_rect().size.x - 88.0) * 0.42, 118.0, 142.0)
+    male_button.custom_minimum_size = Vector2(character_button_width, 58)
     male_button.pressed.connect(_choose_character.bind("pedestrian_male"))
     character_buttons.add_child(male_button)
     var female_button := Button.new()
     female_button.text = "FEMALE"
-    female_button.custom_minimum_size = Vector2(142, 58)
+    female_button.custom_minimum_size = Vector2(character_button_width, 58)
     female_button.pressed.connect(_choose_character.bind("pedestrian_female"))
     character_buttons.add_child(female_button)
 
@@ -716,7 +720,9 @@ func _choose_character(character_key: String) -> void:
 func _build_character_preview(parent: Control) -> void:
     var preview_container := SubViewportContainer.new()
     preview_container.name = "CharacterPreview"
-    preview_container.custom_minimum_size = Vector2(156, 156)
+    var available_width: float = maxf(240.0, get_viewport().get_visible_rect().size.x - 88.0)
+    var preview_side: float = clampf(available_width * 0.40, 116.0, 156.0)
+    preview_container.custom_minimum_size = Vector2(preview_side, preview_side)
     preview_container.stretch = true
     parent.add_child(preview_container)
     var preview_viewport := SubViewport.new()
