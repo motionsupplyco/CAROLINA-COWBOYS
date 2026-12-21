@@ -37,6 +37,10 @@ var player_left_arm: MeshInstance3D
 var player_right_arm: MeshInstance3D
 var walk_cycle := 0.0
 var sun: DirectionalLight3D
+var world_environment: Environment
+var game_time_hours := 8.0
+var day_length_seconds := 1200.0
+var streetlight_lights: Array[OmniLight3D] = []
 var asphalt_material: StandardMaterial3D
 var sidewalk_material: StandardMaterial3D
 var ground_material: StandardMaterial3D
@@ -52,6 +56,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
     fire_wait = maxf(0.0, fire_wait - delta)
+    _update_day_night(delta)
     save_timer += delta
     if save_timer >= save_interval:
         save_timer = 0.0
@@ -60,7 +65,7 @@ func _process(delta: float) -> void:
     _update_pedestrians(delta)
     _find_nearest_job()
     if status_label:
-        status_label.text = "CAROLINA COWBOYS   |   CASH $%d   |   BANK $%d   |   %s" % [cash, bank_balance, "DRIVING" if in_car else "ON FOOT"]
+        status_label.text = "CAROLINA COWBOYS   |   $%d   |   BANK $%d   |   %02d:%02d   |   %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), "DRIVING" if in_car else "ON FOOT"]
     if prompt_label:
         prompt_label.text = "JOB: %s  •  tap WORK" % str(job_sites[nearby_job]["name"]) if nearby_job >= 0 else "Explore the city • find a marked workplace"
 
@@ -78,6 +83,7 @@ func _setup_input() -> void:
 func _build_world() -> void:
     var environment_node := WorldEnvironment.new()
     var environment := Environment.new()
+    world_environment = environment
     environment.background_mode = Environment.BG_SKY
     var sky := Sky.new()
     sky.sky_material = ProceduralSkyMaterial.new()
@@ -104,6 +110,7 @@ func _build_world() -> void:
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
     sun.directional_shadow_max_distance = 110.0
     add_child(sun)
+    _update_day_night(0.0)
 
     ground_material = _surface_material(Color(0.20, 0.25, 0.18), 0.96, 0.035, 0.9)
     asphalt_material = _surface_material(Color(0.075, 0.082, 0.09), 0.94, 0.018, 0.45)
@@ -567,9 +574,35 @@ func _make_tree(position: Vector3) -> void:
     crown_instance.material_override = material
     add_child(crown_instance)
 
+
+func _update_day_night(delta: float) -> void:
+    if delta > 0.0:
+        game_time_hours = fposmod(game_time_hours + delta * 24.0 / day_length_seconds, 24.0)
+    var daylight := clampf(sin((game_time_hours - 6.0) * PI / 12.0), 0.0, 1.0)
+    if sun:
+        sun.rotation_degrees.x = -daylight * 72.0
+        sun.light_energy = 0.12 + daylight * 1.05
+        sun.light_color = Color(1.0, 0.62 + daylight * 0.30, 0.38 + daylight * 0.48)
+    if world_environment:
+        world_environment.ambient_light_energy = 0.18 + daylight * 0.58
+        world_environment.fog_light_color = Color(0.055, 0.075, 0.13).lerp(Color(0.68, 0.74, 0.82), daylight)
+    var lights_on := daylight < 0.22
+    for streetlight in streetlight_lights:
+        if is_instance_valid(streetlight):
+            streetlight.light_energy = 1.35 if lights_on else 0.0
+
 func _make_lamp(position: Vector3) -> void:
     _make_box(self, position + Vector3(0, 3.2, 0), Vector3(0.18, 6.4, 0.18), Color(0.12, 0.13, 0.14), false, "LampPost")
     _make_box(self, position + Vector3(0, 6.35, -0.6), Vector3(1.3, 0.18, 0.3), Color(0.95, 0.82, 0.53), false, "LampHead")
+    var streetlight := OmniLight3D.new()
+    streetlight.name = "StreetlightGlow"
+    streetlight.position = position + Vector3(0, 6.0, -0.6)
+    streetlight.light_color = Color(1.0, 0.78, 0.48)
+    streetlight.light_energy = 0.0
+    streetlight.omni_range = 13.0
+    streetlight.shadow_enabled = false
+    add_child(streetlight)
+    streetlight_lights.append(streetlight)
 
 
 
@@ -730,12 +763,14 @@ func _load_game() -> void:
     saved_car_position = Vector3(cx, cy, cz)
     car_yaw = float(config.get_value("vehicle", "yaw", car_yaw))
     job_cooldown = maxf(0.0, float(config.get_value("player", "job_cooldown", 0.0)))
+    game_time_hours = fposmod(float(config.get_value("world", "game_time_hours", game_time_hours)), 24.0)
 
 func _save_game(show_feedback: bool = true) -> void:
     var config := ConfigFile.new()
     config.set_value("player", "cash", cash)
     config.set_value("player", "bank_balance", bank_balance)
     config.set_value("player", "job_cooldown", job_cooldown)
+    config.set_value("world", "game_time_hours", game_time_hours)
     var save_position := saved_player_position
     if is_instance_valid(player):
         save_position = player.global_position
