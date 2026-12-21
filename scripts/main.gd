@@ -1,5 +1,57 @@
 extends Node3D
 
+class VirtualJoystick extends Control:
+    var value: Vector2 = Vector2.ZERO
+    var knob_position: Vector2 = Vector2.ZERO
+    var active_touch: int = -1
+    var mouse_active: bool = false
+    const JOYSTICK_RADIUS: float = 62.0
+
+    func _ready() -> void:
+        custom_minimum_size = Vector2(160, 160)
+        mouse_filter = Control.MOUSE_FILTER_STOP
+        queue_redraw()
+
+    func _gui_input(event: InputEvent) -> void:
+        if event is InputEventScreenTouch:
+            if event.pressed and active_touch == -1:
+                active_touch = event.index
+                _update_stick(event.position)
+            elif not event.pressed and event.index == active_touch:
+                active_touch = -1
+                _reset_stick()
+        elif event is InputEventScreenDrag and event.index == active_touch:
+            _update_stick(event.position)
+        elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+            mouse_active = event.pressed
+            if mouse_active:
+                _update_stick(event.position)
+            else:
+                _reset_stick()
+        elif event is InputEventMouseMotion and mouse_active:
+            _update_stick(event.position)
+
+    func _update_stick(screen_position: Vector2) -> void:
+        var center: Vector2 = size * 0.5
+        var offset: Vector2 = screen_position - global_position - center
+        if offset.length() > JOYSTICK_RADIUS:
+            offset = offset.normalized() * JOYSTICK_RADIUS
+        knob_position = offset
+        value = Vector2(offset.x / JOYSTICK_RADIUS, offset.y / JOYSTICK_RADIUS)
+        queue_redraw()
+
+    func _reset_stick() -> void:
+        value = Vector2.ZERO
+        knob_position = Vector2.ZERO
+        queue_redraw()
+
+    func _draw() -> void:
+        var center: Vector2 = size * 0.5
+        draw_circle(center, 76.0, Color(0.03, 0.04, 0.06, 0.48))
+        draw_arc(center, 76.0, 0.0, TAU, 64, Color(0.85, 0.88, 0.92, 0.55), 3.0, true)
+        draw_circle(center + knob_position, 31.0, Color(0.82, 0.86, 0.91, 0.82))
+        draw_arc(center + knob_position, 31.0, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.9), 2.0, true)
+
 # CAROLINA COWBOYS — mobile-first Godot prototype.
 # The city is generated at runtime so the project needs no external assets.
 
@@ -7,6 +59,7 @@ const GRAVITY := 22.0
 const WALK_SPEED := 7.0
 const RUN_SPEED := 11.0
 
+var move_joystick: VirtualJoystick
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera: Camera3D
@@ -409,20 +462,27 @@ func _build_hud() -> void:
     status_label.add_theme_color_override("font_color", Color.WHITE)
     root.add_child(status_label)
 
-    _add_hold_button(root, "▲", Vector2(92, -174), "move_forward")
-    _add_hold_button(root, "▼", Vector2(92, -48), "move_back")
-    _add_hold_button(root, "◀", Vector2(24, -111), "move_left")
-    _add_hold_button(root, "▶", Vector2(160, -111), "move_right")
+    move_joystick = VirtualJoystick.new()
+    move_joystick.name = "MoveJoystick"
+    move_joystick.anchor_left = 0.0
+    move_joystick.anchor_right = 0.0
+    move_joystick.anchor_top = 1.0
+    move_joystick.anchor_bottom = 1.0
+    move_joystick.offset_left = 24.0
+    move_joystick.offset_top = -184.0
+    move_joystick.offset_right = 184.0
+    move_joystick.offset_bottom = -24.0
+    move_joystick.z_index = 20
+    root.add_child(move_joystick)
 
-    _add_action_button(root, "JUMP", Vector2(-96, -110), Callable(self, "_jump"))
-    _add_action_button(root, "RUN", Vector2(-96, -178), Callable(self, "_toggle_run"))
-    _add_action_button(root, "FIRE", Vector2(-96, -246), Callable(self, "_fire"))
-    _add_action_button(root, "CAR", Vector2(-96, -42), Callable(self, "_toggle_car"))
-    _add_action_button(root, "WORK", Vector2(-96, -314), Callable(self, "_do_job"))
-    _add_action_button(root, "SAVE", Vector2(-96, -382), Callable(self, "_save_game"))
-    _add_action_button(root, "BANK", Vector2(-96, -450), Callable(self, "_use_bank"))
-    _add_action_button(root, "SHOP", Vector2(-96, -518), Callable(self, "_use_shop"))
-    _add_action_button(root, "BIZ", Vector2(-96, -586), Callable(self, "_buy_business"))
+    _add_action_button(root, "JUMP", Vector2(-96, -104), Callable(self, "_jump"))
+    _add_action_button(root, "RUN", Vector2(-96, -164), Callable(self, "_toggle_run"))
+    _add_action_button(root, "FIRE", Vector2(-96, -224), Callable(self, "_fire"))
+    _add_action_button(root, "CAR", Vector2(-96, -44), Callable(self, "_toggle_car"))
+    _add_action_button(root, "WORK", Vector2(-184, -44), Callable(self, "_do_job"))
+    _add_action_button(root, "SHOP", Vector2(-184, -104), Callable(self, "_use_shop"))
+    _add_action_button(root, "BIZ", Vector2(-184, -164), Callable(self, "_buy_business"))
+    _add_action_button(root, "BANK", Vector2(-184, -224), Callable(self, "_use_bank"))
     prompt_label = Label.new()
     prompt_label.anchor_left = 0.5
     prompt_label.anchor_right = 0.5
@@ -465,7 +525,7 @@ func _add_action_button(parent: Control, caption: String, offset: Vector2, callb
     parent.add_child(button)
 
 func _move_player(delta: float) -> void:
-    var input_vector := Vector2(
+    var input_vector: Vector2 = move_joystick.value if move_joystick != null and move_joystick.value.length() > 0.05 else Vector2(
         float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left")),
         float(Input.is_action_pressed("move_back")) - float(Input.is_action_pressed("move_forward"))
     )
@@ -499,8 +559,12 @@ func _move_player(delta: float) -> void:
             player_right_arm.position.z = 0.0
 
 func _drive(delta: float) -> void:
-    var throttle := float(Input.is_action_pressed("move_forward")) - float(Input.is_action_pressed("move_back"))
-    var steering := float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left"))
+    var drive_input: Vector2 = move_joystick.value if move_joystick != null and move_joystick.value.length() > 0.05 else Vector2(
+        float(Input.is_action_pressed("move_right")) - float(Input.is_action_pressed("move_left")),
+        float(Input.is_action_pressed("move_back")) - float(Input.is_action_pressed("move_forward"))
+    )
+    var throttle: float = -drive_input.y
+    var steering: float = drive_input.x
     car_speed = move_toward(car_speed, throttle * 22.0, 18.0 * delta)
     car_yaw -= steering * delta * clampf(absf(car_speed) / 8.0, 0.0, 1.0)
     car.rotation.y = car_yaw
