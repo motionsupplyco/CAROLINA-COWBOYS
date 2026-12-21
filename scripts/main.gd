@@ -193,7 +193,7 @@ func _build_world() -> void:
             var height := rng.randf_range(9.0, 38.0)
             var width := rng.randf_range(11.0, 18.0)
             var depth := rng.randf_range(11.0, 18.0)
-            var position := Vector3(x + rng.randf_range(-3.0, 3.0), height * 0.5, z + rng.randf_range(-3.0, 3.0))
+            var position: Vector3 = Vector3(x + rng.randf_range(-3.0, 3.0), height * 0.5, z + rng.randf_range(-3.0, 3.0))
             var building_path := "res://assets/models/b_small.glb" if height < 18.0 else ("res://assets/models/b_large.glb" if height > 28.0 else "res://assets/models/b_medium.glb")
             var imported_building := _spawn_asset(self, building_path, Vector3(position.x, 0.0, position.z), Vector3.ONE, rng.randf_range(-0.12, 0.12))
             if imported_building == null:
@@ -539,7 +539,7 @@ func _fire() -> void:
     var ray_end := ray_start + (-camera.global_transform.basis.z * 70.0)
     var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end)
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
-    var shot_direction := -camera.global_transform.basis.z
+    var shot_direction: Vector3 = -camera.global_transform.basis.z
     var closest_npc := -1
     var closest_distance := 70.0
     for i in range(npcs.size()):
@@ -803,14 +803,14 @@ func _update_pedestrians(delta: float) -> void:
         if not is_instance_valid(npc):
             continue
         var target: Vector3 = data["target"]
-        var direction := target - npc.position
+        var direction: Vector3 = target - npc.position
         direction.y = 0.0
         if direction.length() < 1.0:
             data["target"] = Vector3(randf_range(-24, 24), 0, randf_range(-24, 24))
             data["speed"] = 1.0 + randf_range(0.0, 0.7)
             npcs[i] = data
         else:
-            var step := direction.normalized()
+            var step: Vector3 = direction.normalized()
             npc.position += step * float(data["speed"]) * delta
             npc.rotation.y = atan2(-step.x, -step.z)
 
@@ -840,10 +840,10 @@ func _update_police(delta: float) -> void:
     if wanted_level <= 0 or not is_instance_valid(police_officer):
         return
     wanted_timer = maxf(0.0, wanted_timer - delta)
-    var target_position := player.global_position
+    var target_position: Vector3 = player.global_position
     if in_car:
         target_position = car_position
-    var chase_direction := target_position - police_officer.global_position
+    var chase_direction: Vector3 = target_position - police_officer.global_position
     chase_direction.y = 0.0
     if chase_direction.length() > 1.6:
         var step := chase_direction.normalized()
