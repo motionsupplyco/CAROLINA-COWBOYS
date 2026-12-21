@@ -8,6 +8,7 @@ const WALK_SPEED := 7.0
 const RUN_SPEED := 11.0
 
 var move_joystick: CarolinaVirtualJoystick
+var touch_camera_controller: CarolinaTouchCamera
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera: Camera3D
@@ -92,6 +93,7 @@ func _ready() -> void:
     _setup_input()
     _build_world()
     _build_player()
+    _setup_touch_camera()
     _build_car()
     _build_hud()
     _start_remote_asset_pipeline()
@@ -136,6 +138,12 @@ func _physics_process(delta: float) -> void:
         _drive(delta)
     else:
         _move_player(delta)
+
+func _setup_touch_camera() -> void:
+    touch_camera_controller = CarolinaTouchCamera.new()
+    touch_camera_controller.name = "TouchCameraController"
+    touch_camera_controller.configure(camera_pivot)
+    add_child(touch_camera_controller)
 
 func _setup_input() -> void:
     for action in ["move_forward", "move_back", "move_left", "move_right"]:
