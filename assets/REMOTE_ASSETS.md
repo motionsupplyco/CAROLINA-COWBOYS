@@ -24,3 +24,7 @@ when successfully cached.
 The game currently streams the models from their source hosts at first launch.
 A future packaging pass should vendor the verified GLBs into the project so
 the shipped build does not depend on those hosts remaining online.
+
+## Automated verification
+
+The GitHub Actions pipeline downloads these five GLBs and imports them with Godot 4.4.1 before the main-scene smoke test. The rigged character imports are also checked for multiple animation clips.
