@@ -46,6 +46,10 @@ var wanted_timer := 0.0
 var police_officer: Node3D
 var police_speed := 4.2
 var arrest_immunity := 0.0
+var player_health := 100.0
+var hunger := 100.0
+var thirst := 100.0
+var needs_tick := 0.0
 var asphalt_material: StandardMaterial3D
 var sidewalk_material: StandardMaterial3D
 var ground_material: StandardMaterial3D
@@ -69,6 +73,7 @@ func _process(delta: float) -> void:
     job_cooldown = maxf(0.0, job_cooldown - delta)
     _update_pedestrians(delta)
     _update_police(delta)
+    _update_needs(delta)
     _find_nearest_job()
     if status_label:
         status_label.text = "CAROLINA COWBOYS   |   $%d   |   BANK $%d   |   %02d:%02d   |   %s" % [cash, bank_balance, int(game_time_hours), int(fposmod(game_time_hours * 60.0, 60.0)), "DRIVING" if in_car else "ON FOOT"]
@@ -403,6 +408,7 @@ func _build_hud() -> void:
     _add_action_button(root, "WORK", Vector2(-96, -314), Callable(self, "_do_job"))
     _add_action_button(root, "SAVE", Vector2(-96, -382), Callable(self, "_save_game"))
     _add_action_button(root, "BANK", Vector2(-96, -450), Callable(self, "_use_bank"))
+    _add_action_button(root, "SHOP", Vector2(-96, -518), Callable(self, "_use_shop"))
     prompt_label = Label.new()
     prompt_label.anchor_left = 0.5
     prompt_label.anchor_right = 0.5
@@ -537,6 +543,40 @@ func _do_job() -> void:
     cash += payout
     job_cooldown = 25.0
     _status("%s shift complete  +$%d" % [site["name"], payout])
+
+func _update_needs(delta: float) -> void:
+    if in_car:
+        hunger = maxf(0.0, hunger - delta * 0.045)
+        thirst = maxf(0.0, thirst - delta * 0.075)
+    else:
+        hunger = maxf(0.0, hunger - delta * 0.055)
+        thirst = maxf(0.0, thirst - delta * 0.09)
+    if hunger <= 0.0 or thirst <= 0.0:
+        player_health = maxf(0.0, player_health - delta * 2.0)
+    if player_health <= 0.0:
+        player_health = 100.0
+        hunger = 50.0
+        thirst = 50.0
+        cash = maxi(0, cash - 100)
+        if in_car:
+            in_car = false
+            car_speed = 0.0
+        player.global_position = Vector3(0, 1.0, 28)
+        player.velocity = Vector3.ZERO
+        _status("You passed out — hospital fee $100")
+
+func _use_shop() -> void:
+    if in_car or player.global_position.distance_to(Vector3(17, 0, 17)) > 12.0:
+        _status("Go to the Corner Store to buy supplies")
+        return
+    if cash < 35:
+        _status("You need $35 for a meal and drink")
+        return
+    cash -= 35
+    hunger = minf(100.0, hunger + 45.0)
+    thirst = minf(100.0, thirst + 40.0)
+    _save_game(false)
+    _status("Corner Store: meal + drink purchased — $35")
 
 func _status(message: String) -> void:
     if status_label:
@@ -829,6 +869,9 @@ func _load_game() -> void:
     job_cooldown = maxf(0.0, float(config.get_value("player", "job_cooldown", 0.0)))
     game_time_hours = fposmod(float(config.get_value("world", "game_time_hours", game_time_hours)), 24.0)
     wanted_level = clampi(int(config.get_value("player", "wanted_level", 0)), 0, 5)
+    player_health = clampf(float(config.get_value("player", "health", 100.0)), 0.0, 100.0)
+    hunger = clampf(float(config.get_value("player", "hunger", 100.0)), 0.0, 100.0)
+    thirst = clampf(float(config.get_value("player", "thirst", 100.0)), 0.0, 100.0)
 
 func _save_game(show_feedback: bool = true) -> void:
     var config := ConfigFile.new()
@@ -837,6 +880,9 @@ func _save_game(show_feedback: bool = true) -> void:
     config.set_value("player", "job_cooldown", job_cooldown)
     config.set_value("world", "game_time_hours", game_time_hours)
     config.set_value("player", "wanted_level", wanted_level)
+    config.set_value("player", "health", player_health)
+    config.set_value("player", "hunger", hunger)
+    config.set_value("player", "thirst", thirst)
     var save_position := saved_player_position
     if is_instance_valid(player):
         save_position = player.global_position
