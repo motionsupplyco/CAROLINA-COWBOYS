@@ -135,6 +135,8 @@ var character_preview_root: Node3D
 var character_preview_animation: AnimationPlayer
 var remote_asset_loads_total: int = 0
 var remote_asset_loads_completed: int = 0
+var remote_asset_loads_failed: int = 0
+var remote_asset_load_failures: Dictionary = {}
 var remote_asset_loads_finished: Dictionary = {}
 var city_asset_urls: Dictionary = {
     "city_building": "https://cdn.mint.gg/owned-artifacts/45dece1a5ddba598c2d931ff6c5715c9efe5457bd4642381aed5af4e02e15aed",
@@ -1233,6 +1235,8 @@ func _start_remote_asset_pipeline() -> void:
     DirAccess.make_dir_recursive_absolute(cache_directory)
     remote_asset_loads_total = city_asset_urls.size()
     remote_asset_loads_completed = 0
+    remote_asset_loads_failed = 0
+    remote_asset_load_failures.clear()
     remote_asset_loads_finished.clear()
     for asset_key in city_asset_urls.keys():
         _load_remote_asset(str(asset_key), str(city_asset_urls[asset_key]))
@@ -1247,17 +1251,31 @@ func _mark_asset_load_complete(asset_key: String) -> void:
     _update_loading_progress()
 
 
+func _mark_asset_load_failed(asset_key: String, reason: String) -> void:
+    if remote_asset_loads_finished.has(asset_key):
+        return
+    remote_asset_loads_finished[asset_key] = true
+    remote_asset_loads_failed += 1
+    remote_asset_load_failures[asset_key] = reason
+    push_warning("Asset %s failed: %s" % [asset_key, reason])
+    _update_loading_progress()
+
+
 func _update_loading_progress() -> void:
     if is_instance_valid(load_progress_bar):
         load_progress_bar.max_value = maxf(1.0, float(remote_asset_loads_total))
-        load_progress_bar.value = remote_asset_loads_completed
+        load_progress_bar.value = remote_asset_loads_completed + remote_asset_loads_failed
     if is_instance_valid(load_progress_label):
-        load_progress_label.text = "LOADING ASSETS  %d / %d" % [remote_asset_loads_completed, remote_asset_loads_total]
-    if remote_asset_loads_completed >= remote_asset_loads_total and remote_asset_loads_total > 0:
+        load_progress_label.text = "LOADING ASSETS  %d / %d" % [remote_asset_loads_completed + remote_asset_loads_failed, remote_asset_loads_total]
+    if remote_asset_loads_completed + remote_asset_loads_failed >= remote_asset_loads_total and remote_asset_loads_total > 0:
         if is_instance_valid(load_progress_label):
-            load_progress_label.text = "CITY READY  •  CHARACTER SELECTED BELOW"
+            if remote_asset_loads_failed == 0:
+                load_progress_label.text = "ALL ASSETS LOADED  •  CHARACTER SELECTED BELOW"
+            else:
+                load_progress_label.text = "%d ASSETS FAILED  •  FALLBACK MODE ACTIVE" % remote_asset_loads_failed
         if is_instance_valid(start_game_button):
             start_game_button.disabled = false
+            start_game_button.text = "START NEW GAME" if remote_asset_loads_failed == 0 else "START (SOME ASSETS MISSING)"
         if is_instance_valid(continue_button):
             continue_button.disabled = not FileAccess.file_exists("user://carolina_cowboys_save.cfg")
 
@@ -1283,26 +1301,26 @@ func _load_remote_asset(asset_key: String, url: String) -> void:
         push_warning("Could not start asset download for %s: %s" % [asset_key, request_error])
         remote_asset_requests.erase(asset_key)
         request_node.queue_free()
-        _mark_asset_load_complete(asset_key)
+        _mark_asset_load_failed(asset_key, "request could not start (%s)" % request_error)
 
 func _on_remote_asset_downloaded(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, asset_key: String, cache_path: String, request_node: HTTPRequest) -> void:
     remote_asset_requests.erase(asset_key)
     if is_instance_valid(request_node):
         request_node.queue_free()
     if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or body.size() < 16:
-        push_warning("Remote asset %s did not download (HTTP %d, result %d)." % [asset_key, response_code, result])
-        _mark_asset_load_complete(asset_key)
+        _mark_asset_load_failed(asset_key, "download failed (HTTP %d, result %d)" % [response_code, result])
         return
     if body.slice(0, 4).get_string_from_ascii() != "glTF":
-        push_warning("Remote asset %s was not a GLB file." % asset_key)
-        _mark_asset_load_complete(asset_key)
+        _mark_asset_load_failed(asset_key, "response was not a GLB file")
         return
     var cache_file := FileAccess.open(cache_path, FileAccess.WRITE)
     if cache_file:
         cache_file.store_buffer(body)
         cache_file.close()
-    _register_remote_asset(asset_key, body)
-    _mark_asset_load_complete(asset_key)
+    if _register_remote_asset(asset_key, body):
+        _mark_asset_load_complete(asset_key)
+    else:
+        _mark_asset_load_failed(asset_key, "GLB parsing, scene generation, or packing failed")
 
 func _register_remote_asset(asset_key: String, bytes: PackedByteArray) -> bool:
     if bytes.size() < 16 or bytes.slice(0, 4).get_string_from_ascii() != "glTF":
